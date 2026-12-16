@@ -29,12 +29,25 @@ object Links {
         return LinkKind.UNKNOWN
     }
 
+    private val ADDRESS = Regex("""https?://[^\s<>"']+""")
+
+    /**
+     * The address inside what he pasted.
+     *
+     * A share from Facebook is often the address with words around it, so the field is not read
+     * as if it held nothing but a URL: the first address in it is taken and the punctuation a
+     * sentence puts after it is dropped.
+     */
+    fun extract(text: String): String? {
+        val match = ADDRESS.find(text.trim()) ?: return null
+        return match.value.trimEnd('.', ',', ')', ']', '»', '…', '"', '\'')
+    }
+
     /** A Facebook address at all, which is all the app can check before the page answers. */
     fun looksFacebook(link: String): Boolean {
-        val text = link.trim()
-        return text.startsWith("http") &&
-            (text.contains("facebook.com", ignoreCase = true) ||
-                text.contains("fb.watch", ignoreCase = true) ||
-                text.contains("fb.me", ignoreCase = true))
+        val address = extract(link) ?: return false
+        return address.contains("facebook.com", ignoreCase = true) ||
+            address.contains("fb.watch", ignoreCase = true) ||
+            address.contains("fb.me", ignoreCase = true)
     }
 }

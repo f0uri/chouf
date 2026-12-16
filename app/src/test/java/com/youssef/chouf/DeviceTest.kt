@@ -112,6 +112,22 @@ class DeviceTest {
     }
 
     @Test
+    fun theAddressIsTakenOutOfWhatHePasted() {
+        // A share from Facebook is often the address with words around it.
+        assertEquals(
+            "https://www.facebook.com/watch/?v=9",
+            Links.extract("شاهد هذا الفيديو https://www.facebook.com/watch/?v=9")
+        )
+        assertEquals(
+            "https://fb.watch/abc/",
+            Links.extract("https://fb.watch/abc/.")
+        )
+        assertNull(Links.extract("لا يوجد رابط هنا"))
+        assertTrue(Links.looksFacebook("شاهد: https://www.facebook.com/reel/1/"))
+        assertTrue(!Links.looksFacebook("https://example.com/v/1"))
+    }
+
+    @Test
     fun theUserAgentIsTheOneFacebookAnswers() {
         assertTrue(Ua.FB.contains("[FBAN/EMA;FBLC/ar_AR;FB_WAB/368.0.0.5.95]"))
         assertTrue(Ua.FB.contains("Chrome/88.0.4324.93"))
