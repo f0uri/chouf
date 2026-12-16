@@ -3,7 +3,6 @@ package com.youssef.chouf
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,19 +62,29 @@ class ChoufAccessibilityService : AccessibilityService() {
 
         val root = rootInActiveWindow ?: return
         val labels = collect(root) { node -> node.text?.toString() ?: node.contentDescription?.toString() }
-        if (labels.any { ShareSheet.isShareLabel(it) }) shareLabelSeen = true
+        val shareLabel = labels.any { ShareSheet.isShareLabel(it) }
+        if (shareLabel) shareLabelSeen = true
         val heading = labels.any { ShareSheet.isSheetHeading(it) }
 
         // Nothing is tapped until a sheet is actually on the screen: the resolver, Facebook
         // Lite's own sheet heading, or a share label with the row inside a dialog.
         if (System.currentTimeMillis() - lastClickAt < CLICK_COOLDOWN_MS) return
-        val row = findCopyRow(root) ?: return
+        val row = findCopyRow(root)
+        if (row == null) {
+            // He shared something and we got this far: say which step did not answer.
+            if (heading || sheetOnScreen) Diagnostics.set(Diagnostics.NO_COPY)
+            else if (shareLabel) Diagnostics.set(Diagnostics.NO_SHEET)
+            return
+        }
         val score = ShareSheet.score(
             row.text?.toString() ?: row.contentDescription?.toString(),
             row.viewIdResourceName
         )
         val dialog = ancestorsOf(root, row).any { ShareSheet.isContainer(it) }
-        if (!ShareSheet.shouldClick(score, sheetOnScreen, heading, shareLabelSeen, dialog)) return
+        if (!ShareSheet.shouldClick(score, sheetOnScreen, heading, shareLabelSeen, dialog)) {
+            Diagnostics.set(Diagnostics.NO_SHEET)
+            return
+        }
         // The label sits in a text view; the thing that takes a tap is the row around it.
         val target = clickableAround(row) ?: row
         if (!target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
@@ -88,12 +97,19 @@ class ChoufAccessibilityService : AccessibilityService() {
         Clipboard.readUntilFresh(this, stamp) { result ->
             val text = (result as? Clipboard.Result.Fresh)?.text
             if (text == null) {
-                Toast.makeText(this, "لم نقرأ الرابط من الحافظة", Toast.LENGTH_SHORT).show()
+                Diagnostics.set(
+                    if (result is Clipboard.Result.Stale) Diagnostics.STALE else Diagnostics.NO_CLIPBOARD
+                )
                 return@readUntilFresh
             }
-            val link = ShareLinks.linkFromClip(text) ?: return@readUntilFresh
+            val link = ShareLinks.linkFromClip(text)
+            if (link == null) {
+                Diagnostics.set(Diagnostics.NOT_ALLOWED)
+                return@readUntilFresh
+            }
             if (link == lastLink) return@readUntilFresh
             lastLink = link
+            Diagnostics.set(Diagnostics.PLAYING)
             scope.launch {
                 // On the device only: nothing about his links is sent anywhere.
                 val answer = runCatching {
@@ -102,6 +118,10 @@ class ChoufAccessibilityService : AccessibilityService() {
                 if (answer != null && answer.ok && answer.stream.isNotBlank()) {
                     Settings.setLastLink(this@ChoufAccessibilityService, link)
                     BubbleService.startGlass(this@ChoufAccessibilityService, answer.stream, answer.alt)
+                } else {
+                    // The link arrived and the clipboard was read: the page is what did not
+                    // answer, and "not supported" is the honest of the lines he asked for.
+                    Diagnostics.set(Diagnostics.NOT_ALLOWED)
                 }
             }
         }
