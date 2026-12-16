@@ -35,6 +35,27 @@ object ShareSheet {
 
     private val CONTAINERS = listOf("dialog", "bottomsheet", "bottom_sheet", "popup", "sheet")
 
+    /**
+     * The heading Facebook Lite's own sheet carries, «مشاركة في» on his phone.
+     *
+     * That sheet is not the Android resolver - it is a bottom sheet inside com.facebook.lite - so
+     * the resolver package is not the signal. This heading is: it only appears on that sheet.
+     */
+    private val SHEET_HEADINGS = listOf(
+        "مشاركة في",
+        "مشاركة عبر",
+        "share to",
+        "share via",
+        "share in",
+        "partager sur"
+    )
+
+    fun isSheetHeading(text: String?): Boolean {
+        val value = text?.trim()?.lowercase() ?: return false
+        if (value.isEmpty()) return false
+        return SHEET_HEADINGS.any { value == it || value.contains(it) }
+    }
+
     /** The system share sheet's own packages, which only count once Share has been tapped. */
     val SHEET_PACKAGES = setOf(
         "com.android.intentresolver",
@@ -62,9 +83,17 @@ object ShareSheet {
      * [sheetOnScreen] is true for the system resolver window, [shareLabelSeen] for a share label
      * already seen in this app, [dialogContainer] when the row sits inside a dialog or sheet.
      */
-    fun shouldClick(score: Int, sheetOnScreen: Boolean, shareLabelSeen: Boolean, dialogContainer: Boolean): Boolean {
+    fun shouldClick(
+        score: Int,
+        sheetOnScreen: Boolean,
+        sheetHeadingSeen: Boolean,
+        shareLabelSeen: Boolean,
+        dialogContainer: Boolean
+    ): Boolean {
         if (score < THRESHOLD) return false
-        return sheetOnScreen || (shareLabelSeen && dialogContainer)
+        // The system resolver, Facebook Lite's own sheet heading, or a share label with the row
+        // inside a dialog. The copy row alone is never enough.
+        return sheetOnScreen || sheetHeadingSeen || (shareLabelSeen && dialogContainer)
     }
 
     fun isContainer(className: String?): Boolean {
