@@ -45,12 +45,18 @@ object Device {
         Regex("<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+property=[\"']og:image[\"']", RegexOption.IGNORE_CASE)
     )
 
-    /** The keys, in the order the contract asks for them. The first one that answers wins. */
+    /**
+     * The keys, in the order this app wants them: the highest quality first.
+     *
+     * The high-quality address can be vp9 or av1, which Android will not always decode, so it is
+     * never trusted on its own: [alternative] keeps the standard address beside it and the player
+     * falls to it silently when the first one does not start.
+     */
     private val KEYS = listOf(
-        "browser_native_sd_url",
         "browser_native_hd_url",
-        "playable_url",
         "playable_url_quality_hd",
+        "browser_native_sd_url",
+        "playable_url",
         "playable_url_sd",
         "playable_url_dash",
         "sd_src_no_ratelimit",
@@ -61,6 +67,15 @@ object Device {
         "video_hls_playlist_url",
         "playlist_url",
         "manifest_url"
+    )
+
+    /** The standard-quality addresses, kept as the fallback under the chosen one. */
+    private val SD_KEYS = listOf(
+        "browser_native_sd_url",
+        "playable_url",
+        "playable_url_sd",
+        "sd_src_no_ratelimit",
+        "sd_src"
     )
 
     /** What the fallback scan keeps: an address that can carry media, not any URL on the page. */
@@ -82,6 +97,23 @@ object Device {
             if (value.startsWith("http")) return value
         }
         return scan(normal).firstOrNull()
+    }
+
+    /**
+     * The standard address that goes under [chosen], or "".
+     *
+     * This is what makes the high-quality preference safe: if the hd address is a codec the phone
+     * cannot decode, the player has somewhere to go that is not a failure screen.
+     */
+    fun alternative(html: String?, chosen: String): String {
+        if (html.isNullOrBlank()) return ""
+        val normal = normalizeHtml(html)
+        for (key in SD_KEYS) {
+            val match = Regex("\"" + key + "\"\\s*:\\s*\"([^\"]+)\"").find(normal) ?: continue
+            val value = unescape(match.groupValues[1])
+            if (value.startsWith("http") && value != chosen) return value
+        }
+        return ""
     }
 
     /** Every media-looking address on the page, in the order it appears. */
@@ -147,7 +179,7 @@ object Device {
             Timing.page(page.responseMs, page.readMs)
             parse(page.body)?.let {
                 Timing.chosen(System.currentTimeMillis() - started)
-                return answer(it)
+                return answer(it, alternative(page.body, it))
             }
 
             if (attempt == 3) break
@@ -165,7 +197,7 @@ object Device {
         if (!reel) {
             val desktop = fetchDesktop(target)
             if (desktop != null) {
-                parse(desktop)?.let { return answer(it) }
+                parse(desktop)?.let { return answer(it, alternative(desktop, it)) }
                 photo(desktop)?.let { return picture(it) }
             }
         }
@@ -201,8 +233,8 @@ object Device {
         detail = if (reached) "لا يوجد عنوان فيديو في الصفحة" else "تعذّر الوصول إلى فيسبوك من هذه الشبكة"
     )
 
-    private fun answer(url: String): WorkerAnswer =
-        WorkerAnswer(ok = true, stream = url, kind = "page", title = "", expires = null)
+    private fun answer(url: String, alt: String = ""): WorkerAnswer =
+        WorkerAnswer(ok = true, stream = url, kind = "page", title = "", expires = null, alt = alt)
 
     private class Page(val body: String, val finalUrl: String, val responseMs: Long, val readMs: Long)
 

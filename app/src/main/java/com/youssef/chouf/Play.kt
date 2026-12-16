@@ -13,16 +13,16 @@ object Play {
      * that bundle Facebook zero-rate that host, so when it plays it costs him nothing. It is not
      * a claim: the player falls straight back to the address the Worker gave.
      */
-    fun candidates(stream: String): List<String> {
+    fun candidates(stream: String, alt: String = ""): List<String> {
         val out = ArrayList<String>(2)
         out.add(stream)
-        Device.dataSaving(stream)?.let { out.add(it) }
+        if (alt.isNotBlank()) out.add(alt)
         return out.distinct()
     }
 
-    fun player(context: Context, stream: String, title: String, link: String = "") {
+    fun player(context: Context, stream: String, title: String, link: String = "", alt: String = "") {
         val intent = Intent(context, PlayerActivity::class.java)
-            .putStringArrayListExtra(PlayerActivity.EXTRA_URLS, ArrayList(candidates(stream)))
+            .putStringArrayListExtra(PlayerActivity.EXTRA_URLS, ArrayList(candidates(stream, alt)))
             .putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_LINK, link)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

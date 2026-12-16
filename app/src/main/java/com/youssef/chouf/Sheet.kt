@@ -75,7 +75,7 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
             busy = false
             if (answer.ok && answer.stream.isNotBlank()) {
                 status = ""
-                Play.player(context, answer.stream, answer.title, target)
+                Play.player(context, answer.stream, answer.title, target, answer.alt)
                 onFinished()
             } else if (answer.ok && answer.image.isNotBlank()) {
                 status = ""
