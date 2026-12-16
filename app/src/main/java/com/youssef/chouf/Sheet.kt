@@ -94,6 +94,8 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
         }
     }
 
+    val serviceOn = AccessibilityState.isEnabled(context)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -102,6 +104,21 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
             .padding(20.dp)
     ) {
         Text("الصق رابط فيسبوك", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+        if (!serviceOn) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "خدمة المشاركة غير مفعّلة",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Pill("تفعيل", filled = false) { AccessibilityState.openSettings(context) }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         ChoufField(
             value = link,

@@ -172,6 +172,30 @@ class DeviceTest {
     }
 
     @Test
+    fun theShareSheetRowIsRecognisedInBothLanguages() {
+        assertTrue(ShareLinks.isCopyLabel("نسخ الرابط"))
+        assertTrue(ShareLinks.isCopyLabel("Copy link"))
+        assertTrue(ShareLinks.isCopyLabel("COPY LINK"))
+        assertTrue(!ShareLinks.isCopyLabel("مشاركة"))
+        assertTrue(!ShareLinks.isCopyLabel(null))
+    }
+
+    @Test
+    fun onlyTheThreeHostsComeBackFromTheClipboard() {
+        assertEquals(
+            "https://www.facebook.com/reel/1/",
+            ShareLinks.linkFromClip("نسخ: https://www.facebook.com/reel/1/")
+        )
+        assertEquals("https://fb.watch/abc/", ShareLinks.linkFromClip("https://fb.watch/abc/"))
+        assertEquals(
+            "https://www.instagram.com/reel/xyz/",
+            ShareLinks.linkFromClip("https://www.instagram.com/reel/xyz/")
+        )
+        assertNull(ShareLinks.linkFromClip("https://example.com/v/1"))
+        assertNull(ShareLinks.linkFromClip(""))
+    }
+
+    @Test
     fun theUserAgentIsTheOneFacebookAnswers() {
         assertTrue(Ua.FB.contains("[FBAN/EMA;FBLC/ar_AR;FB_WAB/368.0.0.5.95]"))
         assertTrue(Ua.FB.contains("Chrome/88.0.4324.93"))

@@ -44,6 +44,7 @@ object Settings {
     private const val KEY_GLASS = "glass_wanted"
     private const val KEY_STREAM = "last_stream"
     private const val KEY_ALT = "last_alt"
+    private const val KEY_LINK = "last_link"
 
     /** The bubble is the switch for the layer over other apps. */
     fun glassWanted(context: Context): Boolean =
@@ -61,6 +62,16 @@ object Settings {
 
     fun lastAlt(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ALT, "").orEmpty()
+
+    fun lastLink(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LINK, "").orEmpty()
+
+    fun setLastLink(context: Context, link: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LINK, link)
+            .apply()
+    }
 
     fun setLastStream(context: Context, stream: String, alt: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

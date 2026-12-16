@@ -4,4 +4,5 @@
     <string name="bubble_channel">الفقاعة</string>
     <string name="bubble_title">شوف يعمل</string>
     <string name="bubble_hide">إخفاء الفقاعة</string>
+    <string name="accessibility_description">يضغط «نسخ الرابط» في قائمة المشاركة داخل فيسبوك لايت وفيسبوك وإنستغرام، ثم يشغّل الرابط في طبقة شوف. لا يقرأ أي شيء آخر.</string>
 </resources>
