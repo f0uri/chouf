@@ -83,7 +83,7 @@ private fun HomeScreen(shared: String) {
     LaunchedEffect(shared) {
         if (shared.isNotBlank() && Links.looksFacebook(shared)) {
             val target = shared.substringAfter("http").let { "http$it" }.substringBefore(' ')
-            val answer = withContext(Dispatchers.IO) { Worker.resolve(Settings.workerBase(context), target) }
+            val answer = withContext(Dispatchers.IO) { Resolve.link(context, target) }
             if (answer.ok && answer.stream.isNotBlank()) {
                 Play.player(context, answer.stream, answer.title, target)
                 recent = Recent.all(context)
@@ -163,7 +163,7 @@ private fun HomeScreen(shared: String) {
             textAlign = TextAlign.Center
         )
 
-        SectionLabel("عنوان Worker")
+        SectionLabel("Worker (اختياري)")
         ChoufCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -171,12 +171,17 @@ private fun HomeScreen(shared: String) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (configured) "مضبوط" else "غير مضبوط بعد",
+                    if (configured) "مضبوط" else "غير مستخدم",
                     fontSize = 14.sp,
-                    color = if (configured) MaterialTheme.colorScheme.onSurfaceVariant else Tokens.Red
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text("عنوان Worker", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text("Worker (اختياري)", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
             }
+            Text(
+                "التشغيل يعمل من الهاتف مباشرة. هذا العنوان لحالة واحدة: رابط لا يقرأه الهاتف.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(10.dp))
             ChoufField(
                 value = base,
@@ -215,9 +220,7 @@ private fun HomeScreen(shared: String) {
                         status = "الصق رابط فيسبوك"
                     } else {
                         scope.launch {
-                            val answer = withContext(Dispatchers.IO) {
-                                Worker.resolve(Settings.workerBase(context), target)
-                            }
+                            val answer = withContext(Dispatchers.IO) { Resolve.link(context, target) }
                             if (answer.ok && answer.stream.isNotBlank()) {
                                 Play.player(context, answer.stream, answer.title, target)
                                 recent = Recent.all(context)
