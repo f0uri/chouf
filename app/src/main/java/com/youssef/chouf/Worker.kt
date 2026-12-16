@@ -24,7 +24,8 @@ data class WorkerAnswer(
     val title: String = "",
     val expires: Long? = null,
     val reason: String = "",
-    val detail: String = ""
+    val detail: String = "",
+    val image: String = ""
 ) {
     /** The refusal in one line for the screen, in the app's own words rather than the Worker's. */
     fun line(): String = when (reason) {

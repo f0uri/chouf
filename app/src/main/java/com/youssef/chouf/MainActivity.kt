@@ -108,6 +108,7 @@ private fun HomeScreen(shared: String) {
 
     val play: () -> Unit = {
         if (!busy) {
+            Timing.tap()
             val target = Links.extract(link)
             if (target == null || !Links.looksFacebook(target)) {
                 note = "الصق رابط فيسبوك"
@@ -124,6 +125,10 @@ private fun HomeScreen(shared: String) {
                     if (answer.ok && answer.stream.isNotBlank()) {
                         note = ""
                         Play.player(context, answer.stream, answer.title, target)
+                        recent = Recent.all(context)
+                    } else if (answer.ok && answer.image.isNotBlank()) {
+                        note = ""
+                        Play.photo(context, answer.image, target)
                         recent = Recent.all(context)
                     } else {
                         note = answer.line()
@@ -142,6 +147,7 @@ private fun HomeScreen(shared: String) {
         if (shared.isNotBlank()) {
             val target = Links.extract(shared)
             if (target != null && Links.looksFacebook(target)) {
+                Timing.tap()
                 busy = true
                 note = "جارٍ التجهيز"
                 val answer = runCatching {
@@ -153,6 +159,10 @@ private fun HomeScreen(shared: String) {
                 if (answer.ok && answer.stream.isNotBlank()) {
                     note = ""
                     Play.player(context, answer.stream, answer.title, target)
+                    recent = Recent.all(context)
+                } else if (answer.ok && answer.image.isNotBlank()) {
+                    note = ""
+                    Play.photo(context, answer.image, target)
                     recent = Recent.all(context)
                 } else {
                     link = target
