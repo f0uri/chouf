@@ -83,18 +83,15 @@ object ShareSheet {
      * [sheetOnScreen] is true for the system resolver window, [shareLabelSeen] for a share label
      * already seen in this app, [dialogContainer] when the row sits inside a dialog or sheet.
      */
-    fun shouldClick(
-        score: Int,
-        sheetOnScreen: Boolean,
-        sheetHeadingSeen: Boolean,
-        shareLabelSeen: Boolean,
-        dialogContainer: Boolean
-    ): Boolean {
-        if (score < THRESHOLD) return false
-        // The system resolver, Facebook Lite's own sheet heading, or a share label with the row
-        // inside a dialog. The copy row alone is never enough.
-        return sheetOnScreen || sheetHeadingSeen || (shareLabelSeen && dialogContainer)
-    }
+    /**
+     * The gate is the label now, and only the label.
+     *
+     * The heading «مشاركة في» is drawn but not exposed to accessibility on his phone, so waiting
+     * for sheet recognition blocked the one row that matters. An exact «نسخ الرابط» or "Copy link"
+     * inside one of those three packages is specific enough on its own: nothing else in Facebook
+     * carries that label.
+     */
+    fun shouldClick(score: Int): Boolean = score >= SCORE_EXACT_LABEL
 
     fun isContainer(className: String?): Boolean {
         val value = className?.lowercase() ?: return false

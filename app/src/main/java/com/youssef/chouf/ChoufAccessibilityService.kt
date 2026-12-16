@@ -38,7 +38,6 @@ class ChoufAccessibilityService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var lastClickAt = 0L
     private var lastLink = ""
-    private var shareLabelSeen = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -63,7 +62,6 @@ class ChoufAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val labels = collect(root) { node -> node.text?.toString() ?: node.contentDescription?.toString() }
         val shareLabel = labels.any { ShareSheet.isShareLabel(it) }
-        if (shareLabel) shareLabelSeen = true
         val heading = labels.any { ShareSheet.isSheetHeading(it) }
 
         // Nothing is tapped until a sheet is actually on the screen: the resolver, Facebook
@@ -72,17 +70,16 @@ class ChoufAccessibilityService : AccessibilityService() {
         val row = findCopyRow(root)
         if (row == null) {
             // He shared something and we got this far: say which step did not answer.
-            if (heading || sheetOnScreen) Diagnostics.set(Diagnostics.NO_COPY)
-            else if (shareLabel) Diagnostics.set(Diagnostics.NO_SHEET)
+            if (heading || shareLabel || sheetOnScreen) Diagnostics.set(Diagnostics.NO_COPY)
+            else Diagnostics.set(Diagnostics.NO_SHEET)
             return
         }
         val score = ShareSheet.score(
             row.text?.toString() ?: row.contentDescription?.toString(),
             row.viewIdResourceName
         )
-        val dialog = ancestorsOf(root, row).any { ShareSheet.isContainer(it) }
-        if (!ShareSheet.shouldClick(score, sheetOnScreen, heading, shareLabelSeen, dialog)) {
-            Diagnostics.set(Diagnostics.NO_SHEET)
+        if (!ShareSheet.shouldClick(score)) {
+            Diagnostics.set(Diagnostics.NO_COPY)
             return
         }
         // The label sits in a text view; the thing that takes a tap is the row around it.
@@ -91,7 +88,6 @@ class ChoufAccessibilityService : AccessibilityService() {
 
         val stamp = System.currentTimeMillis()
         lastClickAt = stamp
-        shareLabelSeen = false
 
         // Only a clip written after that stamp counts; anything else is "copy_stale", not a video.
         Clipboard.readUntilFresh(this, stamp) { result ->
@@ -183,7 +179,7 @@ class ChoufAccessibilityService : AccessibilityService() {
                 node.text?.toString() ?: node.contentDescription?.toString(),
                 node.viewIdResourceName
             )
-            if (score >= ShareSheet.THRESHOLD) return node
+            if (score >= ShareSheet.SCORE_EXACT_LABEL) return node
             for (index in 0 until node.childCount) {
                 node.getChild(index)?.let { queue.add(it) }
             }
