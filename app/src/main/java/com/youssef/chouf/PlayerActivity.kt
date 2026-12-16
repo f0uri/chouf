@@ -23,6 +23,9 @@ import androidx.media3.ui.PlayerView
  * The address comes from the Worker already resolved, so nothing here talks to Facebook. The
  * bubble is hidden while this is open, because a floating shortcut over a video is in the way.
  */
+// PlayerView and its resize mode are media3's unstable surface: the annotation says we know and
+// take the coupling, rather than silencing the check for the whole module.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
 
     companion object {
