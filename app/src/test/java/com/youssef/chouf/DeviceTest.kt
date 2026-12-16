@@ -181,6 +181,46 @@ class DeviceTest {
     }
 
     @Test
+    fun anOrdinaryCopyDoesNothing() {
+        // The row alone, with nothing that says share sheet around it: no click.
+        assertTrue(!ShareSheet.shouldClick("نسخ", listOf("نسخ"), listOf("android.widget.LinearLayout")))
+        // A share label but no dialog container: still no click.
+        assertTrue(!ShareSheet.shouldClick("نسخ الرابط", listOf("نسخ الرابط", "مشاركة"), listOf("android.widget.FrameLayout")))
+        // All three together: the share sheet.
+        assertTrue(
+            ShareSheet.shouldClick(
+                "نسخ الرابط",
+                listOf("نسخ الرابط", "مشاركة عبر", "إرسال"),
+                listOf("android.widget.LinearLayout", "android.app.Dialog", "android.widget.FrameLayout")
+            )
+        )
+        assertTrue(!ShareLinks.isCopyLabel("نسخ"))
+    }
+
+    @Test
+    fun aHostIsAllowedOnlyWhenItIsParsedAndExact() {
+        assertTrue(ShareLinks.isAllowed("https://www.facebook.com/reel/1/"))
+        assertTrue(ShareLinks.isAllowed("https://m.facebook.com/watch/?v=1"))
+        assertTrue(ShareLinks.isAllowed("https://mbasic.facebook.com/reel/1/"))
+        assertTrue(ShareLinks.isAllowed("https://fb.watch/abc/"))
+        assertTrue(ShareLinks.isAllowed("https://www.instagram.com/reel/xyz/"))
+        // A query string cannot smuggle a host in.
+        assertTrue(!ShareLinks.isAllowed("https://evil.example/?next=facebook.com"))
+        assertTrue(!ShareLinks.isAllowed("https://facebook.com.evil.example/reel/1/"))
+        assertTrue(!ShareLinks.isAllowed("https://facebook.com@evil.example/reel/1/"))
+        assertTrue(!ShareLinks.isAllowed("ftp://facebook.com/reel/1/"))
+        assertTrue(!ShareLinks.isAllowed("not a url"))
+    }
+
+    @Test
+    fun sharingOneReelStillGivesTheLink() {
+        assertEquals(
+            "https://www.facebook.com/reel/1831154631431993/",
+            ShareLinks.linkFromClip("شاهد هذا الريل https://www.facebook.com/reel/1831154631431993/")
+        )
+    }
+
+    @Test
     fun onlyTheThreeHostsComeBackFromTheClipboard() {
         assertEquals(
             "https://www.facebook.com/reel/1/",

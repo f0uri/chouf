@@ -60,17 +60,26 @@ class ChoufAccessibilityService : AccessibilityService() {
 
         val root = rootInActiveWindow ?: return
         val row = findCopyRow(root) ?: return
+        // The row alone is not enough: the window has to be a share sheet, with a share label in
+        // it and a dialog or sheet container above the row, before anything is tapped.
+        val labels = collect(root) { node -> node.text?.toString() ?: node.contentDescription?.toString() }
+        val containers = ancestorsOf(root, row)
+        if (!ShareSheet.shouldClick(row.text?.toString() ?: row.contentDescription?.toString(), labels, containers)) return
         if (!row.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
-        lastClickAt = System.currentTimeMillis()
+        val clickedAt = System.currentTimeMillis()
+        lastClickAt = clickedAt
 
         // The clip is written a moment after the click, and the window has to hold focus first.
-        Clipboard.read(this) { text ->
-            val link = ShareLinks.linkFromClip(text)
+        Clipboard.read(this) { clip ->
+            // A clip that was already there before the tap is not the link he shared.
+            if (clip.at < clickedAt) return@read
+            val link = ShareLinks.linkFromClip(clip.text)
             if (link == null || link == lastLink) return@read
             lastLink = link
             scope.launch {
+                // On the device only: nothing about his links is sent anywhere.
                 val answer = runCatching {
-                    withContext(Dispatchers.IO) { Resolve.link(this@ChoufAccessibilityService, link) }
+                    withContext(Dispatchers.IO) { Device.resolve(link) }
                 }.getOrNull()
                 if (answer != null && answer.ok && answer.stream.isNotBlank()) {
                     Settings.setLastLink(this@ChoufAccessibilityService, link)
@@ -78,6 +87,40 @@ class ChoufAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    /** Every label in the window, so the share label beside the copy row can be found. */
+    private fun collect(root: AccessibilityNodeInfo, label: (AccessibilityNodeInfo) -> String?): List<String?> {
+        val out = ArrayList<String?>()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 400) {
+            val node = queue.removeFirst()
+            visited++
+            label(node)?.let { out.add(it) }
+            for (index in 0 until node.childCount) {
+                node.getChild(index)?.let { queue.add(it) }
+            }
+        }
+        return out
+    }
+
+    /** The class names of the row and everything above it: the dialog or sheet it lives in. */
+    private fun ancestorsOf(root: AccessibilityNodeInfo, row: AccessibilityNodeInfo): List<String?> {
+        val out = ArrayList<String?>()
+        out.add(row.className?.toString())
+        var node: AccessibilityNodeInfo? = row
+        var depth = 0
+        while (node != null && depth < 12) {
+            val parent = node.parent
+            if (parent == null) break
+            out.add(parent.className?.toString())
+            node = parent
+            depth++
+        }
+        out.add(root.className?.toString())
+        return out
     }
 
     private fun findCopyRow(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {

@@ -13,16 +13,20 @@ import android.view.WindowManager
  * Since Android 10 a background app gets nothing back from the clipboard, so a tiny focusable
  * window of ours is put up for a moment, the clip is read while it holds focus, and the window is
  * taken down again. It is one pixel and transparent, and it is up for well under a second - but it
- * is a trick against a system restriction, not a supported path, so it can fail: on some builds
- * the read still comes back empty, and if the window cannot be added there is nothing to read.
+ * is a trick against a system restriction, not a supported path, so it can fail.
+ *
+ * The clip comes back with the time it was set, so the caller can refuse a value that was already
+ * there before it clicked.
  */
 object Clipboard {
 
-    fun read(context: Context, onResult: (String?) -> Unit) {
+    data class Clip(val text: String?, val at: Long)
+
+    fun read(context: Context, onResult: (Clip) -> Unit) {
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         if (manager == null || clipboard == null) {
-            onResult(null)
+            onResult(Clip(null, 0L))
             return
         }
         val view = View(context)
@@ -41,17 +45,19 @@ object Clipboard {
         )
         val added = runCatching { manager.addView(view, params) }.isSuccess
         if (!added) {
-            onResult(null)
+            onResult(Clip(null, 0L))
             return
         }
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         handler.postDelayed({
-            val text = runCatching {
-                clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+            val clip = runCatching {
+                val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }
                     ?.getItemAt(0)?.coerceToText(context)?.toString()
-            }.getOrNull()
+                val at = clipboard.primaryClipDescription?.timestamp ?: 0L
+                Clip(text, at)
+            }.getOrElse { Clip(null, 0L) }
             runCatching { manager.removeView(view) }
-            onResult(text)
+            onResult(clip)
         }, 180L)
     }
 }
