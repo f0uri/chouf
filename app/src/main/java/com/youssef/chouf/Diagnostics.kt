@@ -46,9 +46,10 @@ object Diagnostics {
      * whether anything at all can be clicked. Three samples is enough to tell a custom-drawn sheet
      * from one whose text we simply failed to match.
      */
-    fun format(count: Int, samples: List<Sample>, clickable: Boolean): String {
+    fun format(packageName: String, count: Int, samples: List<Sample>, clickable: Boolean): String {
         val out = StringBuilder()
-        out.append("عُقد: ").append(count)
+        out.append(packageName)
+        out.append('\n').append("عُقد: ").append(count)
         for (sample in samples.take(3)) {
             out.append('\n').append(sample.text.take(20))
             val id = sample.id?.substringAfterLast('/')?.take(20)

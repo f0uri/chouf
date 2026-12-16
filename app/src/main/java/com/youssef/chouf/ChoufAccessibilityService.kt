@@ -71,7 +71,7 @@ class ChoufAccessibilityService : AccessibilityService() {
         if (row == null) {
             // He shared something and we got this far: show what the tree actually holds,
             // so the next report is evidence instead of another guess.
-            if (heading || shareLabel || sheetOnScreen) Diagnostics.setDump(inspect(root))
+            if (heading || shareLabel || sheetOnScreen) Diagnostics.setDump(inspect(root, packageName))
             else Diagnostics.set(Diagnostics.NO_SHEET)
             return
         }
@@ -80,7 +80,7 @@ class ChoufAccessibilityService : AccessibilityService() {
             row.viewIdResourceName
         )
         if (!ShareSheet.shouldClick(score)) {
-            Diagnostics.setDump(inspect(root))
+            Diagnostics.setDump(inspect(root, packageName))
             return
         }
         // The label sits in a text view; the thing that takes a tap is the row around it.
@@ -128,7 +128,7 @@ class ChoufAccessibilityService : AccessibilityService() {
      * A short dump of the tree: how many nodes were walked, the first three labels with their
      * resource ids, and whether anything at all can be clicked.
      */
-    private fun inspect(root: AccessibilityNodeInfo): String {
+    private fun inspect(root: AccessibilityNodeInfo, packageName: String): String {
         val samples = ArrayList<Diagnostics.Sample>()
         var walked = 0
         var clickable = false
@@ -146,7 +146,7 @@ class ChoufAccessibilityService : AccessibilityService() {
                 node.getChild(index)?.let { queue.add(it) }
             }
         }
-        return Diagnostics.format(walked, samples, clickable)
+        return Diagnostics.format(packageName, walked, samples, clickable)
     }
 
     /** Every label in the window, so the share label beside the copy row can be found. */
