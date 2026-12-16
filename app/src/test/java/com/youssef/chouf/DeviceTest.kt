@@ -204,6 +204,15 @@ class DeviceTest {
     }
 
     @Test
+    fun theEnglishSheetClicksOnlyCopyLink() {
+        // His blue app is in English: these are the rows on that sheet, and one of them is ours.
+        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("Copy link", null))
+        listOf("Share now", "Feed", "Public", "Meta AI", "WhatsApp", "Messenger", "Group")
+            .forEach { assertEquals(0, ShareSheet.score(it, null)) }
+        assertTrue(!ShareSheet.shouldClick(0))
+    }
+
+    @Test
     fun theDumpSaysWhatTheServiceActuallySaw() {
         val samples = listOf(
             Diagnostics.Sample("نسخ الرابط", "com.facebook.lite:id/copy_link"),
@@ -211,9 +220,17 @@ class DeviceTest {
             Diagnostics.Sample("هذا النص طويل جدًا ويجب أن يُقطع", null),
             Diagnostics.Sample("رابع لا يظهر", null)
         )
-        val text = Diagnostics.format("com.facebook.lite", 42, samples, clickable = true)
+        val text = Diagnostics.format(
+            "com.facebook.lite",
+            listOf("تطبيق: نقر", "لوحة: لا"),
+            42,
+            samples,
+            clickable = true
+        )
 
         assertTrue(text.startsWith("com.facebook.lite"))
+        assertTrue(text.contains("نافذة: تطبيق: نقر"))
+        assertTrue(text.contains("نافذة: لوحة: لا"))
         assertTrue(text.contains("عُقد: 42"))
         // Three samples at most, each cut to twenty characters.
         assertTrue(text.contains("نسخ الرابط | copy_link"))
@@ -222,7 +239,10 @@ class DeviceTest {
         assertTrue(!text.contains("هذا النص طويل جدًا ويجب"))
         assertTrue(!text.contains("رابع لا يظهر"))
         assertTrue(text.endsWith("قابل للنقر: نعم"))
-        assertTrue(Diagnostics.format("com.facebook.katana", 3, emptyList(), false).endsWith("قابل للنقر: لا"))
+        assertTrue(
+            Diagnostics.format("com.facebook.katana", emptyList(), 3, emptyList(), false)
+                .endsWith("قابل للنقر: لا")
+        )
     }
 
     @Test

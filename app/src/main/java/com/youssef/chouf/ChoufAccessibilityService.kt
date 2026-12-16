@@ -3,6 +3,7 @@ package com.youssef.chouf
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,34 +59,30 @@ class ChoufAccessibilityService : AccessibilityService() {
         val sheetOnScreen = packageName in ShareSheet.SHEET_PACKAGES
         if (!sheetOnScreen && packageName !in TARGETS) return
         if (!Settings.glassWanted(this)) return
-
-        val root = rootInActiveWindow ?: return
-        val labels = collect(root) { node -> node.text?.toString() ?: node.contentDescription?.toString() }
-        val shareLabel = labels.any { ShareSheet.isShareLabel(it) }
-        val heading = labels.any { ShareSheet.isSheetHeading(it) }
-
-        // Nothing is tapped until a sheet is actually on the screen: the resolver, Facebook
-        // Lite's own sheet heading, or a share label with the row inside a dialog.
         if (System.currentTimeMillis() - lastClickAt < CLICK_COOLDOWN_MS) return
-        val row = findCopyRow(root)
-        if (row == null) {
-            // He shared something and we got this far: show what the tree actually holds,
-            // so the next report is evidence instead of another guess.
-            if (heading || shareLabel || sheetOnScreen) Diagnostics.setDump(inspect(root, packageName))
-            else Diagnostics.set(Diagnostics.NO_SHEET)
+
+        // The share sheet is its own window: the active window is the page underneath, which is
+        // what the dump showed. Every window is searched, and the one the row came from is named.
+        val found = findCopyRowAnywhere()
+        if (found == null) {
+            Diagnostics.setDump(inspect(packageName))
             return
         }
+        val row = found.node
         val score = ShareSheet.score(
             row.text?.toString() ?: row.contentDescription?.toString(),
             row.viewIdResourceName
         )
         if (!ShareSheet.shouldClick(score)) {
-            Diagnostics.setDump(inspect(root, packageName))
+            Diagnostics.setDump(inspect(packageName))
             return
         }
         // The label sits in a text view; the thing that takes a tap is the row around it.
         val target = clickableAround(row) ?: row
-        if (!target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+        if (!target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            Diagnostics.setDump(inspect(packageName))
+            return
+        }
 
         val stamp = System.currentTimeMillis()
         lastClickAt = stamp
@@ -124,31 +121,98 @@ class ChoufAccessibilityService : AccessibilityService() {
         }
     }
 
+    private class Match(val node: AccessibilityNodeInfo, val windowType: Int)
+
     /**
-     * A short dump of the tree: how many nodes were walked, the first three labels with their
-     * resource ids, and whether anything at all can be clicked.
+     * The copy row, from any window the service can see, newest first.
+     *
+     * A share sheet on modern Android is an application window of its own, so the active window
+     * root never contains it. Application and application-attached windows are the ones that can
+     * carry it; a row found elsewhere is not taken.
      */
-    private fun inspect(root: AccessibilityNodeInfo, packageName: String): String {
-        val samples = ArrayList<Diagnostics.Sample>()
-        var walked = 0
-        var clickable = false
+    private fun findCopyRowAnywhere(): Match? {
+        val windows = runCatching { windows }.getOrNull().orEmpty()
+        for (window in windows) {
+            val type = window.type
+            if (type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = runCatching { window.root }.getOrNull() ?: continue
+            val row = findCopyRow(root) ?: continue
+            return Match(row, type)
+        }
+        return null
+    }
+
+    /**
+     * One line per window the service can see: its type, and whether its root holds anything
+     * clickable at all. That is what tells a window we may not read from one whose rows carry
+     * no labels.
+     */
+    private fun windowLines(): List<String> {
+        val windows = runCatching { windows }.getOrNull().orEmpty()
+        return windows.map { window ->
+            val root = runCatching { window.root }.getOrNull()
+            val clickable = root != null && hasClickable(root)
+            typeName(window.type) + ": " + if (clickable) "نقر" else "لا"
+        }
+    }
+
+    private fun hasClickable(root: AccessibilityNodeInfo): Boolean {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
+        var walked = 0
         while (queue.isNotEmpty() && walked < 400) {
             val node = queue.removeFirst()
             walked++
-            if (node.isClickable) clickable = true
-            val label = node.text?.toString() ?: node.contentDescription?.toString()
-            if (!label.isNullOrBlank() && samples.size < 3) {
-                samples.add(Diagnostics.Sample(label.trim(), node.viewIdResourceName))
-            }
+            if (node.isClickable) return true
             for (index in 0 until node.childCount) {
                 node.getChild(index)?.let { queue.add(it) }
             }
         }
-        return Diagnostics.format(packageName, walked, samples, clickable)
+        return false
     }
 
+    private fun typeName(type: Int): String = when (type) {
+        AccessibilityWindowInfo.TYPE_APPLICATION -> "تطبيق"
+        AccessibilityWindowInfo.TYPE_INPUT_METHOD -> "لوحة"
+        AccessibilityWindowInfo.TYPE_SYSTEM -> "نظام"
+        AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> "طبقة"
+        AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER -> "تقسيم"
+        else -> "أخرى"
+    }
+
+    /**
+     * A short dump of every window the service can see: how many nodes were walked, the first
+     * three labels with their resource ids, and whether anything at all can be clicked.
+     */
+    private fun inspect(packageName: String): String {
+        val samples = ArrayList<Diagnostics.Sample>()
+        var walked = 0
+        var clickable = false
+        val windows = runCatching { windows }.getOrNull().orEmpty()
+        for (window in windows) {
+            val root = runCatching { window.root }.getOrNull() ?: continue
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            while (queue.isNotEmpty() && walked < 400) {
+                val node = queue.removeFirst()
+                walked++
+                if (node.isClickable) clickable = true
+                val label = node.text?.toString() ?: node.contentDescription?.toString()
+                if (!label.isNullOrBlank() && samples.size < 3) {
+                    samples.add(Diagnostics.Sample(label.trim(), node.viewIdResourceName))
+                }
+                for (index in 0 until node.childCount) {
+                    node.getChild(index)?.let { queue.add(it) }
+                }
+            }
+        }
+        return Diagnostics.format(packageName, windowLines(), walked, samples, clickable)
+    }
+
+    /**
+     * A short dump of the tree: how many nodes were walked, the first three labels with their
+     * resource ids, and whether anything at all can be clicked.
+     */
     /** Every label in the window, so the share label beside the copy row can be found. */
     private fun collect(root: AccessibilityNodeInfo, label: (AccessibilityNodeInfo) -> String?): List<String?> {
         val out = ArrayList<String?>()
