@@ -117,7 +117,7 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(
-                        interactionSource = MutableInteractionSource(),
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onFinished
                     )

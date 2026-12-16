@@ -79,7 +79,7 @@ class FacebookWebActivity : ComponentActivity() {
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(Color(0x33FFFFFF))
                                     .clickable(
-                                        interactionSource = MutableInteractionSource(),
+                                        interactionSource = remember { MutableInteractionSource() },
                                         indication = null
                                     ) {
                                         // Signing out is the whole session: every cookie the

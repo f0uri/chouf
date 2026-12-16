@@ -283,7 +283,7 @@ private fun HomeScreen(shared: String) {
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(
-                                    interactionSource = MutableInteractionSource(),
+                                    interactionSource = remember { MutableInteractionSource() },
                                     indication = null
                                 ) {
                                     Recent.remove(context, item.link)
@@ -328,7 +328,7 @@ private fun HomeScreen(shared: String) {
                         .clip(RoundedCornerShape(24.dp))
                         .background(Color(0x33FFFFFF))
                         .clickable(
-                            interactionSource = MutableInteractionSource(),
+                            interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
                             scope.launch {

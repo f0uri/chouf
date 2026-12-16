@@ -172,7 +172,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
                     .clip(RoundedCornerShape(22.dp))
                     .background(Color.Black)
                     .clickable(
-                        interactionSource = MutableInteractionSource(),
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { (context as? ComponentActivity)?.finish() },
                 contentAlignment = Alignment.Center
@@ -184,7 +184,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
                     .clip(RoundedCornerShape(22.dp))
                     .background(Color.Black)
                     .clickable(
-                        interactionSource = MutableInteractionSource(),
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
                         val activity = context as? ComponentActivity
@@ -231,7 +231,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
                     .clip(RoundedCornerShape(38.dp))
                     .background(Tokens.Red)
                     .clickable(
-                        interactionSource = MutableInteractionSource(),
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
                         if (player.isPlaying) player.pause() else player.play()
@@ -282,7 +282,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
                         .clip(RoundedCornerShape(20.dp))
                         .background(Color.Black)
                         .clickable(
-                            interactionSource = MutableInteractionSource(),
+                            interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
                             speed = nextSpeed(speed)
@@ -303,7 +303,7 @@ private fun RoundControl(label: String, onClick: () -> Unit) {
             .size(58.dp)
             .clip(RoundedCornerShape(29.dp))
             .background(Color.Black)
-            .clickable(interactionSource = MutableInteractionSource(), indication = null, onClick = onClick),
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { Text(label, color = Color.White, fontSize = 13.sp) }
 }
