@@ -66,13 +66,24 @@ class DeviceTest {
     }
 
     @Test
-    fun theTwinIsOfferedBeforeTheOriginal() {
+    fun theOriginalPlaysFirstAndTheTwinIsOnlyBesideIt() {
         val stream = "https://video-sea5-1.xx.fbcdn.net/o1/v/a.mp4"
         val candidates = Play.candidates(stream)
 
         assertEquals(2, candidates.size)
-        assertTrue(candidates[0].startsWith("https://z-m-video"))
-        assertEquals(stream, candidates[1])
+        assertEquals(stream, candidates[0])
+        assertTrue(candidates[1].startsWith("https://z-m-video"))
+    }
+
+    @Test
+    fun aPageThatIsAPhotoSaysWhichPictureItIs() {
+        val first = """<meta property="og:image" content="https://scontent.xx.fbcdn.net/v/photo.jpg?x=1&amp;y=2">"""
+        val second = """<meta content="https://scontent.xx.fbcdn.net/v/photo2.jpg" property="og:image" />"""
+
+        assertEquals("https://scontent.xx.fbcdn.net/v/photo.jpg?x=1&y=2", Device.photo(first))
+        assertEquals("https://scontent.xx.fbcdn.net/v/photo2.jpg", Device.photo(second))
+        assertNull(Device.photo("<html><body>no picture</body></html>"))
+        assertNull(Device.photo(null))
     }
 
     @Test

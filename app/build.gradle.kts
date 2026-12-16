@@ -32,8 +32,8 @@ android {
         applicationId = "com.youssef.chouf"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
         resourceConfigurations += listOf("ar", "en")
     }
 
@@ -117,6 +117,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.dash)
+    implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
 
     testImplementation(libs.junit)

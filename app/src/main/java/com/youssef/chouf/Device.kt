@@ -28,6 +28,9 @@ object Device {
 
     private fun client(connect: Long, read: Long, call: Long): OkHttpClient =
         OkHttpClient.Builder()
+            // The same pool the media source uses: a retry or a second request to the same host
+            // keeps the socket and the TLS session it already paid for.
+            .connectionPool(Http.pool)
             .connectTimeout(connect, TimeUnit.SECONDS)
             .readTimeout(read, TimeUnit.SECONDS)
             .callTimeout(call, TimeUnit.SECONDS)
@@ -35,6 +38,12 @@ object Device {
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
+
+    /** The page's own picture, in the two orders a page writes that tag. */
+    private val OG_IMAGE = listOf(
+        Regex("<meta[^>]+property=[\"']og:image[\"'][^>]+content=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE),
+        Regex("<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+property=[\"']og:image[\"']", RegexOption.IGNORE_CASE)
+    )
 
     /** The keys, in the order the contract asks for them. The first one that answers wins. */
     private val KEYS = listOf(
@@ -126,11 +135,20 @@ object Device {
         var previousLength: Int? = null
         var lastUrl = target
 
+        var lastPage: String? = null
         for (attempt in 1..3) {
             val url = if (attempt == 3 && lastUrl != target) lastUrl else target
-            val page = fetch(url, attempt) ?: return failure(target, reached = false)
+            val page = fetch(url, attempt) ?: run {
+                Timing.refused("network", System.currentTimeMillis() - started)
+                return failure(target, reached = false)
+            }
             lastUrl = page.finalUrl
-            parse(page.body)?.let { return answer(it) }
+            lastPage = page.body
+            Timing.page(page.responseMs, page.readMs)
+            parse(page.body)?.let {
+                Timing.chosen(System.currentTimeMillis() - started)
+                return answer(it)
+            }
 
             if (attempt == 3) break
             if (System.currentTimeMillis() - started >= MAX_MS) break
@@ -140,11 +158,36 @@ object Device {
             runCatching { Thread.sleep(SLEEP_MS) }
         }
 
+        // No video. The page may still carry the photo he meant, which is a different answer
+        // from "nothing here" and is shown as a picture rather than refused.
+        photo(lastPage)?.let { return picture(it) }
+
         if (!reel) {
             val desktop = fetchDesktop(target)
-            if (desktop != null) parse(desktop)?.let { return answer(it) }
+            if (desktop != null) {
+                parse(desktop)?.let { return answer(it) }
+                photo(desktop)?.let { return picture(it) }
+            }
         }
+        Timing.refused(if (reel) "reel" else "no address", System.currentTimeMillis() - started)
         return failure(target, reached = true)
+    }
+
+    /** The picture the page says it is, when it is one. */
+    fun photo(html: String?): String? {
+        if (html.isNullOrBlank()) return null
+        val normal = normalizeHtml(html)
+        for (pattern in OG_IMAGE) {
+            val match = pattern.find(normal) ?: continue
+            val value = unescape(match.groupValues[1])
+            if (value.startsWith("http")) return value
+        }
+        return null
+    }
+
+    private fun picture(url: String): WorkerAnswer {
+        Timing.chosen(0L)
+        return WorkerAnswer(ok = true, kind = "photo", image = url)
     }
 
     private fun failure(target: String, reached: Boolean): WorkerAnswer = WorkerAnswer(
@@ -160,7 +203,7 @@ object Device {
     private fun answer(url: String): WorkerAnswer =
         WorkerAnswer(ok = true, stream = url, kind = "page", title = "", expires = null)
 
-    private class Page(val body: String, val finalUrl: String)
+    private class Page(val body: String, val finalUrl: String, val responseMs: Long, val readMs: Long)
 
     /**
      * One page, three headers, redirects followed by hand.
@@ -181,8 +224,10 @@ object Device {
                 .header("User-Agent", ua)
                 .get()
                 .build()
+            val calledAt = System.currentTimeMillis()
             try {
                 client.newCall(request).execute().use { response ->
+                    val responseMs = System.currentTimeMillis() - calledAt
                     val location = response.header("Location")
                     if (response.code in 300..399 && !location.isNullOrBlank()) {
                         val next = runCatching {
@@ -191,7 +236,7 @@ object Device {
                         current = normalize(next)
                     } else if (response.isSuccessful) {
                         val body = response.body?.string() ?: return null
-                        return Page(body, current)
+                        return Page(body, current, responseMs, System.currentTimeMillis() - calledAt)
                     } else {
                         return null
                     }

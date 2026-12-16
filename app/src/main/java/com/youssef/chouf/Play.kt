@@ -15,8 +15,8 @@ object Play {
      */
     fun candidates(stream: String): List<String> {
         val out = ArrayList<String>(2)
-        Device.dataSaving(stream)?.let { out.add(it) }
         out.add(stream)
+        Device.dataSaving(stream)?.let { out.add(it) }
         return out.distinct()
     }
 
@@ -34,6 +34,15 @@ object Play {
      * nothing has to be extracted. A reel is embedded through Facebook's own player and the
      * address it mounts is handed to our player when it appears.
      */
+    /** A picture the page carried, shown in the same place the player would have opened. */
+    fun photo(context: Context, image: String, link: String) {
+        val intent = Intent(context, PhotoActivity::class.java)
+            .putExtra(PhotoActivity.EXTRA_IMAGE, image)
+            .putExtra(PhotoActivity.EXTRA_LINK, link)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+
     fun browser(context: Context, link: String, reel: Boolean = false) {
         val intent = Intent(context, BrowserActivity::class.java)
             .putExtra(BrowserActivity.EXTRA_URL, link)

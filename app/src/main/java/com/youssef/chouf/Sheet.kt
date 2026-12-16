@@ -66,6 +66,7 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
             status = "الصق رابط فيسبوك"
             return
         }
+        Timing.tap()
         busy = true
         status = "جارٍ التجهيز"
         scope.launch {
@@ -75,6 +76,10 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
             if (answer.ok && answer.stream.isNotBlank()) {
                 status = ""
                 Play.player(context, answer.stream, answer.title, target)
+                onFinished()
+            } else if (answer.ok && answer.image.isNotBlank()) {
+                status = ""
+                Play.photo(context, answer.image, target)
                 onFinished()
             } else {
                 status = answer.line()

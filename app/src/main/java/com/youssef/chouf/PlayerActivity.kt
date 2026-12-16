@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +36,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -43,6 +45,12 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 /**
  * Our own player, drawn to the comp.
@@ -65,11 +73,10 @@ class PlayerActivity : ComponentActivity() {
         val urls = intent.getStringArrayListExtra(EXTRA_URLS).orEmpty().filter { it.isNotBlank() }
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val link = intent.getStringExtra(EXTRA_LINK).orEmpty()
+        // The list is written off the main thread: the player must not wait for a file.
         if (link.isNotEmpty()) {
-            Recent.add(
-                this,
-                RecentItem(link = link, title = title.ifBlank { link }, at = System.currentTimeMillis())
-            )
+            val entry = RecentItem(link = link, title = title.ifBlank { link }, at = System.currentTimeMillis())
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { Recent.add(this@PlayerActivity, entry) }
         }
         setContent {
             ChoufTheme {
@@ -104,13 +111,32 @@ private fun PlayerScreen(urls: List<String>, title: String) {
     var playing by remember { mutableStateOf(true) }
     var position by remember { mutableStateOf(0L) }
     var duration by remember { mutableStateOf(0L) }
-    var saving by remember { mutableStateOf(index == 0 && urls.size > 1) }
+    var saving by remember { mutableStateOf(false) }
+
+    // A start-up buffer measured in a fraction of a second, not in the default two and a half:
+    // the player begins on the first frames it has instead of waiting for a comfortable cushion.
+    val loadControl = remember {
+        DefaultLoadControl.Builder()
+            .setBufferDurationsMs(1_000, 15_000, 500, 1_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+    }
 
     val player = remember {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply {
             setMediaSource(source(context, urls[0]))
             prepare()
             playWhenReady = true
+        }
+    }
+
+    // The original address is already playing; the data-saving twin is only looked at, and taken
+    // only if it answers before the first frame is on the screen.
+    LaunchedEffect(player) {
+        val twin = urls.getOrNull(1) ?: return@LaunchedEffect
+        twinSwap(scope = this, player = player, context = context, twin = twin) {
+            saving = true
+            index = 1
         }
     }
 
@@ -129,6 +155,10 @@ private fun PlayerScreen(urls: List<String>, title: String) {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+            }
+
+            override fun onRenderedFirstFrame() {
+                Timing.firstFrame()
             }
         }
         player.addListener(listener)
@@ -302,6 +332,45 @@ private fun PlayerScreen(urls: List<String>, title: String) {
 }
 
 /**
+ * The data-saving twin, looked at while the original is already playing.
+ *
+ * It is never waited for: the player starts on the address the page gave, and the twin is only
+ * taken if it answers before the first frame is on the screen. A twin that is slow, blocked or
+ * absent therefore costs nothing at all.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun twinSwap(
+    scope: CoroutineScope,
+    player: ExoPlayer,
+    context: android.content.Context,
+    twin: String,
+    onSwap: () -> Unit
+) {
+    scope.launch {
+        val started = System.currentTimeMillis()
+        val answered = withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(twin)
+                    .header("User-Agent", Ua.FB)
+                    .header("Referer", Ua.REFERER)
+                    .header("Range", "bytes=0-0")
+                    .build()
+                Http.probe.newCall(request).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+        }
+        val elapsed = System.currentTimeMillis() - started
+        Timing.twin(answered, elapsed)
+        if (answered && player.currentPosition <= 0) {
+            player.setMediaSource(source(context, twin))
+            player.prepare()
+            player.play()
+            onSwap()
+        }
+    }
+}
+
+/**
  * One address as a media source.
  *
  * The user agent is the contract's, because the same client that read the page out of Facebook is
@@ -312,14 +381,13 @@ private fun PlayerScreen(urls: List<String>, title: String) {
 private fun source(context: android.content.Context, url: String): MediaSource {
     val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
     val facebookHost = host.endsWith("fbcdn.net") || host.endsWith("fbsbx.com")
-    val http = DefaultHttpDataSource.Factory()
+    // OkHttp's own data source, on the app's shared client: the same pool the page was read with,
+    // so a socket and a TLS session are reused rather than paid for again.
+    val http = OkHttpDataSource.Factory(Http.media)
         .setUserAgent(Ua.FB)
-        .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(20_000)
-        .setReadTimeoutMs(20_000)
-        .apply {
-            if (facebookHost) setDefaultRequestProperties(mapOf("Referer" to Ua.REFERER))
-        }
+        .setDefaultRequestProperties(
+            if (facebookHost) mapOf("Referer" to Ua.REFERER) else emptyMap()
+        )
     val address = url.lowercase()
     val item = MediaItem.fromUri(url)
     return when {
