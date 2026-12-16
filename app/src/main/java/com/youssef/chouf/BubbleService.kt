@@ -138,6 +138,7 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     override fun onDestroy() {
         hideGlass()
+        removeBubble()
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         if (instance === this) instance = null
         super.onDestroy()
@@ -297,11 +298,6 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
     }
 
-    override fun onDestroy() {
-        instance = null
-        removeBubble()
-        super.onDestroy()
-    }
 
     private fun notification(): Notification {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager

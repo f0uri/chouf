@@ -456,12 +456,3 @@ private fun nextSpeed(current: Float): Float {
     return steps[(index + 1) % steps.size]
 }
 
-private fun formatSpeed(speed: Float): String =
-    if (speed == speed.toInt().toFloat()) speed.toInt().toString() + "×" else speed.toString() + "×"
-
-private fun formatTime(millis: Long): String {
-    val total = (millis / 1000).coerceAtLeast(0)
-    val minutes = total / 60
-    val seconds = total % 60
-    return String.format("%02d:%02d", minutes, seconds)
-}
