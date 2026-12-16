@@ -6,10 +6,11 @@ import android.content.Intent
 /** The two ways a link can end: our own player, or the page itself in a browser view. */
 object Play {
 
-    fun player(context: Context, stream: String, title: String) {
+    fun player(context: Context, stream: String, title: String, link: String = "") {
         val intent = Intent(context, PlayerActivity::class.java)
             .putExtra(PlayerActivity.EXTRA_URL, stream)
             .putExtra(PlayerActivity.EXTRA_TITLE, title)
+            .putExtra(PlayerActivity.EXTRA_LINK, link)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }

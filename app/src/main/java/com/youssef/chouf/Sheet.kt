@@ -86,7 +86,7 @@ fun LinkSheet(
             busy = false
             if (answer.ok && answer.stream.isNotBlank()) {
                 status = if (answer.kind == "page") "فيديو الصفحة" else "جاهز"
-                Play.player(context, answer.stream, answer.title)
+                Play.player(context, answer.stream, answer.title, target)
                 onFinished()
             } else {
                 status = answer.line()
