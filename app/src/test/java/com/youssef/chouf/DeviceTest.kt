@@ -181,6 +181,53 @@ class DeviceTest {
     }
 
     @Test
+    fun anOrdinaryCopyDoesNothing() {
+        // A bare "copy" row scores nothing at all, wherever it is.
+        assertEquals(0, ShareSheet.score("نسخ", null))
+        assertEquals(0, ShareSheet.score("copy", "com.facebook.lite:id/some_row"))
+        assertTrue(!ShareSheet.shouldClick(0, true, true, true))
+        // The exact row, but no share sheet on screen and no share label seen: still nothing.
+        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("نسخ الرابط", null))
+        assertTrue(!ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, false, false, true))
+        // The system sheet, exact row: the one case that clicks.
+        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, true, false, false))
+        // Inside the app, but a share label was seen and the row is in a dialog: also fine.
+        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_RESOURCE_ID, false, true, true))
+        assertTrue(ShareSheet.isContainer("android.app.Dialog"))
+    }
+
+    @Test
+    fun aStaleClipIsRefused() {
+        assertTrue(Clipboard.isFresh(clipAt = 2_000L, stamp = 1_000L))
+        assertTrue(Clipboard.isFresh(clipAt = 1_000L, stamp = 1_000L))
+        assertTrue(!Clipboard.isFresh(clipAt = 900L, stamp = 1_000L))
+        assertTrue(!Clipboard.isFresh(clipAt = 0L, stamp = 1_000L))
+    }
+
+    @Test
+    fun aHostIsAllowedOnlyWhenItIsParsedAndExact() {
+        assertTrue(ShareLinks.isAllowed("https://www.facebook.com/reel/1/"))
+        assertTrue(ShareLinks.isAllowed("https://m.facebook.com/watch/?v=1"))
+        assertTrue(ShareLinks.isAllowed("https://mbasic.facebook.com/reel/1/"))
+        assertTrue(ShareLinks.isAllowed("https://fb.watch/abc/"))
+        assertTrue(ShareLinks.isAllowed("https://www.instagram.com/reel/xyz/"))
+        // A query string cannot smuggle a host in.
+        assertTrue(!ShareLinks.isAllowed("https://evil.example/?next=facebook.com"))
+        assertTrue(!ShareLinks.isAllowed("https://facebook.com.evil.example/reel/1/"))
+        assertTrue(!ShareLinks.isAllowed("https://facebook.com@evil.example/reel/1/"))
+        assertTrue(!ShareLinks.isAllowed("ftp://facebook.com/reel/1/"))
+        assertTrue(!ShareLinks.isAllowed("not a url"))
+    }
+
+    @Test
+    fun sharingOneReelStillGivesTheLink() {
+        assertEquals(
+            "https://www.facebook.com/reel/1831154631431993/",
+            ShareLinks.linkFromClip("شاهد هذا الريل https://www.facebook.com/reel/1831154631431993/")
+        )
+    }
+
+    @Test
     fun onlyTheThreeHostsComeBackFromTheClipboard() {
         assertEquals(
             "https://www.facebook.com/reel/1/",

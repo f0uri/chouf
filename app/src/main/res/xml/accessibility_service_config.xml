@@ -6,4 +6,6 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_description"
     android:notificationTimeout="120"
-    android:packageNames="com.facebook.lite,com.facebook.katana,com.instagram.android" />
+    android:canPerformGestures="false"
+    android:canTakeScreenshot="false"
+    android:packageNames="com.facebook.lite,com.facebook.katana,com.instagram.android,com.android.intentresolver,com.google.android.intentresolver" />
