@@ -35,7 +35,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 
@@ -103,7 +108,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
 
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(urls[0]))
+            setMediaSource(source(context, urls[0]))
             prepare()
             playWhenReady = true
         }
@@ -116,7 +121,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
                 if (index + 1 < urls.size) {
                     index += 1
                     saving = false
-                    player.setMediaItem(MediaItem.fromUri(urls[index]))
+                    player.setMediaSource(source(context, urls[index]))
                     player.prepare()
                     player.play()
                 }
@@ -293,6 +298,34 @@ private fun PlayerScreen(urls: List<String>, title: String) {
                 Text(formatTime(position), color = Color.White, fontSize = 13.sp)
             }
         }
+    }
+}
+
+/**
+ * One address as a media source.
+ *
+ * The user agent is the contract's, because the same client that read the page out of Facebook is
+ * the one that asks for the file. The Referer is added only for Facebook's own media hosts; it is
+ * not sent anywhere else, and nothing of his account travels with it.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun source(context: android.content.Context, url: String): MediaSource {
+    val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+    val facebookHost = host.endsWith("fbcdn.net") || host.endsWith("fbsbx.com")
+    val http = DefaultHttpDataSource.Factory()
+        .setUserAgent(Ua.FB)
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(20_000)
+        .setReadTimeoutMs(20_000)
+        .apply {
+            if (facebookHost) setDefaultRequestProperties(mapOf("Referer" to Ua.REFERER))
+        }
+    val address = url.lowercase()
+    val item = MediaItem.fromUri(url)
+    return when {
+        address.contains(".m3u8") -> HlsMediaSource.Factory(http).createMediaSource(item)
+        address.contains(".mpd") -> DashMediaSource.Factory(http).createMediaSource(item)
+        else -> ProgressiveMediaSource.Factory(http).createMediaSource(item)
     }
 }
 

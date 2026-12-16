@@ -3,30 +3,33 @@ package com.youssef.chouf
 /**
  * What kind of link he pasted.
  *
- * The distinction is not cosmetic: a page video resolves to an mp4 the player can play, and a
- * reel does not, so the app says which path it took instead of failing quietly. This is only a
- * guess from the address shape; the Worker's own answer decides.
+ * The distinction is not cosmetic: a page video resolves to an address the player can play, and a
+ * reel does not, so the app says which path it took instead of failing quietly. The reel shapes are
+ * the ones the contract names: /reel/, /share/r/ and fb.watch/r.
  */
 enum class LinkKind { PAGE, REEL, UNKNOWN }
 
 object Links {
 
-    private val REEL = Regex("""facebook\.com/(?:reel|reels)/\d+""", RegexOption.IGNORE_CASE)
-    private val SHARE = Regex("""facebook\.com/share/(?:v|r)/""", RegexOption.IGNORE_CASE)
-    private val PAGE = Regex("""facebook\.com/(?:[^/]+/videos/|watch/\?v=)""", RegexOption.IGNORE_CASE)
+    private val PAGE = Regex("""facebook\.com/(?:[^/]+/videos/|watch/\?v=|video\.php)""", RegexOption.IGNORE_CASE)
+
+    /** A reel, in any of the three shapes a phone hands out. */
+    fun isReel(link: String): Boolean {
+        val text = link.trim().lowercase()
+        return text.contains("/reel/") ||
+            text.contains("/share/r/") ||
+            text.contains("fb.watch/r")
+    }
 
     fun classify(link: String): LinkKind {
         val text = link.trim()
         if (text.isEmpty()) return LinkKind.UNKNOWN
-        if (REEL.containsMatchIn(text)) return LinkKind.REEL
-        // A share link is what the phone hands out and it usually points at a reel, so it is not
-        // called a page link on the strength of the address alone.
-        if (SHARE.containsMatchIn(text)) return LinkKind.UNKNOWN
+        if (isReel(text)) return LinkKind.REEL
         if (PAGE.containsMatchIn(text)) return LinkKind.PAGE
         return LinkKind.UNKNOWN
     }
 
-    /** A Facebook address at all, which is all the app can check before the Worker answers. */
+    /** A Facebook address at all, which is all the app can check before the page answers. */
     fun looksFacebook(link: String): Boolean {
         val text = link.trim()
         return text.startsWith("http") &&

@@ -5,58 +5,101 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * The device's own resolution: fetch the public page, read the stream address out of it.
+ * The device's own resolution: fetch the public page as Facebook's own client would, read the
+ * media address out of it.
  *
- * This is the main path, and it needs no server. Every request stays on www.facebook.com,
- * m.facebook.com or an fbcdn host, because his plan zero-rates Facebook and resets anything else.
- * That is why a redirect onto any other facebook.com subdomain - web.facebook.com is the one
- * Facebook hands a browser view - is rewritten back onto www before it is followed, and why the
- * page is asked for as the phone's own browser rather than as an in-app view.
+ * This is the main path and it needs no server. Every request stays on www.facebook.com,
+ * m.facebook.com or an fbcdn host, because his plan zero-rates Facebook and resets anything else;
+ * that is why a redirect onto web.facebook.com (the host Facebook hands a browser view) is
+ * rewritten onto www before it is followed, and why redirects are followed by hand.
  *
- * The order of the addresses is deliberate: the standard quality is h264, while the high quality
- * has come back vp9 and av1 on samples from this app's own probing, and Android will not reliably
- * decode those.
+ * The three headers, the key order, the unescaping, the retries and the last desktop request are
+ * the contract taken from سراج's own client, not this app's invention.
  */
 object Device {
 
     private const val WWW = "https://www.facebook.com"
-    private const val MOBILE = "https://m.facebook.com"
+    private const val MAX_MS = 40_000L
+    private const val SLEEP_MS = 600L
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        // Followed by hand, so every hop can be kept on the hosts his plan carries.
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+    /** Attempt 1: connect 6s, read 9s, call 11s. Attempts 2 and 3: 8s, 14s, 18s. */
+    private val fast = client(6, 9, 11)
+    private val slow = client(8, 14, 18)
 
-    /** The addresses a page carries, best first, already unescaped. */
-    fun parseStreams(html: String?): List<String> {
+    private fun client(connect: Long, read: Long, call: Long): OkHttpClient =
+        OkHttpClient.Builder()
+            .connectTimeout(connect, TimeUnit.SECONDS)
+            .readTimeout(read, TimeUnit.SECONDS)
+            .callTimeout(call, TimeUnit.SECONDS)
+            // Followed by hand, so every hop stays on the hosts his plan carries.
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+
+    /** The keys, in the order the contract asks for them. The first one that answers wins. */
+    private val KEYS = listOf(
+        "browser_native_sd_url",
+        "browser_native_hd_url",
+        "playable_url",
+        "playable_url_quality_hd",
+        "playable_url_sd",
+        "playable_url_dash",
+        "sd_src_no_ratelimit",
+        "hd_src_no_ratelimit",
+        "sd_src",
+        "hd_src",
+        "hls_playlist_url",
+        "video_hls_playlist_url",
+        "playlist_url",
+        "manifest_url"
+    )
+
+    /** What the fallback scan keeps: an address that can carry media, not any URL on the page. */
+    private val MEDIA = listOf(".mp4", ".m3u8", ".mpd", "fbcdn.net/o1/v/", "fbsbx.com/o1/v/")
+
+    /**
+     * The media address in a page, or null.
+     *
+     * The page is normalised before anything is searched - the escapes decoded once - then the
+     * keys are tried in order, then the value is unescaped again, and only then does the plain
+     * scan over the page run.
+     */
+    fun parse(html: String?): String? {
+        if (html.isNullOrBlank()) return null
+        val normal = normalizeHtml(html)
+        for (key in KEYS) {
+            val match = Regex("\"" + key + "\"\\s*:\\s*\"([^\"]+)\"").find(normal) ?: continue
+            val value = unescape(match.groupValues[1])
+            if (value.startsWith("http")) return value
+        }
+        return scan(normal).firstOrNull()
+    }
+
+    /** Every media-looking address on the page, in the order it appears. */
+    fun scan(html: String?): List<String> {
         if (html.isNullOrBlank()) return emptyList()
         val found = LinkedHashSet<String>()
-        for (key in KEYS) {
-            for (match in Regex("\"?" + key + "\"?\\s*:\\s*\"([^\"]+)\"").findAll(html)) {
-                val url = unescape(match.groupValues[1])
-                if (url.startsWith("http") && url.contains(".mp4")) found.add(url)
-            }
+        for (match in Regex("https?://[^\"'\\\\\\s<>]+").findAll(html)) {
+            val url = match.value
+            if (MEDIA.any { url.contains(it) }) found.add(url)
         }
         return found.toList()
     }
 
-    /** The same address with the data-saving host, when the host is one Facebook serves. */
-    fun dataSaving(url: String): String? {
-        val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
-        if (!host.startsWith("video-") || !host.contains("fbcdn")) return null
-        return url.replace("://" + host + "/", "://z-m-" + host + "/")
-    }
-
     /**
-     * The address rewritten onto the two hosts his plan carries.
+     * The data-saving twin, when the address is one Facebook serves that way.
      *
-     * Facebook sends a browser view on to web.facebook.com, which is not one of the zero-rated
-     * hosts, so a request for it is a request for a connection reset. Nothing is invented here:
-     * the path and the query are kept exactly and only the subdomain changes.
+     * Carriers that bundle Facebook zero-rate the z-m- host, so it is tried before the original
+     * and the original is kept: this is an attempt, never a claim.
      */
+    fun dataSaving(url: String): String? =
+        if (url.startsWith("https://video")) {
+            url.replaceFirst("https://video", "https://z-m-video")
+        } else {
+            null
+        }
+
+    /** The address rewritten onto the two hosts his plan carries. */
     fun normalize(link: String): String {
         val trimmed = link.trim()
         val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return trimmed
@@ -69,30 +112,73 @@ object Device {
         return "https://" + fixed + uri.rawPath.orEmpty() + (uri.rawQuery?.let { "?" + it }.orEmpty())
     }
 
-    /** The same link on the lighter of the two free hosts, or null when there is no such address. */
-    fun lighter(link: String): String? {
-        val uri = runCatching { java.net.URI(normalize(link)) }.getOrNull() ?: return null
-        val host = uri.host?.lowercase() ?: return null
-        if (!host.endsWith("facebook.com") || host == "m.facebook.com") return null
-        return MOBILE + uri.rawPath.orEmpty() + (uri.rawQuery?.let { "?" + it }.orEmpty())
+    /**
+     * The link resolved on the device, or a refusal that says which step did not answer.
+     *
+     * Three attempts, then one last request as a desktop browser when the link is not a reel. A
+     * connection that fails, or a page that answers with an error, ends it: there is no silent
+     * substitute for a page Facebook refused to serve.
+     */
+    fun resolve(link: String): WorkerAnswer {
+        val target = normalize(link)
+        val reel = Links.isReel(target)
+        val started = System.currentTimeMillis()
+        var previousLength: Int? = null
+        var lastUrl = target
+
+        for (attempt in 1..3) {
+            val url = if (attempt == 3 && lastUrl != target) lastUrl else target
+            val page = fetch(url, attempt) ?: return failure(target, reached = false)
+            lastUrl = page.finalUrl
+            parse(page.body)?.let { return answer(it) }
+
+            if (attempt == 3) break
+            if (System.currentTimeMillis() - started >= MAX_MS) break
+            // Nothing found and the same page again: asking a third time changes nothing.
+            if (previousLength != null && previousLength == page.body.length) break
+            previousLength = page.body.length
+            runCatching { Thread.sleep(SLEEP_MS) }
+        }
+
+        if (!reel) {
+            val desktop = fetchDesktop(target)
+            if (desktop != null) parse(desktop)?.let { return answer(it) }
+        }
+        return failure(target, reached = true)
     }
 
+    private fun failure(target: String, reached: Boolean): WorkerAnswer = WorkerAnswer(
+        ok = false,
+        reason = when {
+            !reached -> "network"
+            Links.isReel(target) -> "reel"
+            else -> "unresolved"
+        },
+        detail = if (reached) "لا يوجد عنوان فيديو في الصفحة" else "تعذّر الوصول إلى فيسبوك من هذه الشبكة"
+    )
+
+    private fun answer(url: String): WorkerAnswer =
+        WorkerAnswer(ok = true, stream = url, kind = "page", title = "", expires = null)
+
+    private class Page(val body: String, val finalUrl: String)
+
     /**
-     * One page, following only the hops that stay on the hosts his plan carries.
+     * One page, three headers, redirects followed by hand.
      *
-     * Null means the network did not answer, which the screen says in its own words instead of
-     * showing a browser error page.
+     * No cookies and no Referer: the request is what a stranger's browser sends, and nothing of
+     * his account travels with it.
      */
-    fun fetch(start: String): String? {
+    private fun fetch(start: String, attempt: Int, ua: String = Ua.FB): Page? {
+        val client = if (attempt == 1) fast else slow
         val visited = HashSet<String>()
         var current = normalize(start)
         for (hop in 0 until 4) {
             if (!visited.add(current)) return null
             val request = Request.Builder()
                 .url(current)
-                .header("User-Agent", BrowserUa.VALUE)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                .header("Accept-Language", "ar,en-US;q=0.8,en;q=0.7")
+                .header("Accept-Language", "ar,fr;q=0.9,en;q=0.8")
+                .header("User-Agent", ua)
                 .get()
                 .build()
             try {
@@ -104,7 +190,8 @@ object Device {
                         }.getOrNull() ?: return null
                         current = normalize(next)
                     } else if (response.isSuccessful) {
-                        return response.body?.string()
+                        val body = response.body?.string() ?: return null
+                        return Page(body, current)
                     } else {
                         return null
                     }
@@ -116,46 +203,7 @@ object Device {
         return null
     }
 
-    /** The page as the phone's browser would fetch it. */
-    fun page(link: String): String? = fetch(link)
-
-    /**
-     * The link resolved on the device, or a refusal that says which step did not answer.
-     *
-     * The page is asked first, then the same path on m.facebook.com, then Facebook's own embed of
-     * the same video - the route a reel has. All three are on the hosts his plan carries.
-     */
-    fun resolve(link: String): WorkerAnswer {
-        val target = normalize(link)
-
-        val page = fetch(target)
-        val fromPage = parseStreams(page)
-        if (fromPage.isNotEmpty()) return answer(fromPage)
-
-        val lighter = lighter(target)
-        val onMobile = if (lighter == null) null else fetch(lighter)
-        val fromMobile = parseStreams(onMobile)
-        if (fromMobile.isNotEmpty()) return answer(fromMobile)
-
-        val embedded = fetch(embed(target))
-        val fromEmbed = parseStreams(embedded)
-        if (fromEmbed.isNotEmpty()) return answer(fromEmbed)
-
-        val reached = page != null || onMobile != null || embedded != null
-        val kind = Links.classify(target)
-        return WorkerAnswer(
-            ok = false,
-            reason = when {
-                !reached -> "network"
-                kind == LinkKind.REEL -> "reel"
-                else -> "unresolved"
-            },
-            detail = if (reached) "لا يوجد عنوان فيديو في الصفحة" else "تعذّر الوصول إلى فيسبوك من هذه الشبكة"
-        )
-    }
-
-    private fun answer(urls: List<String>): WorkerAnswer =
-        WorkerAnswer(ok = true, stream = urls.first(), kind = "page", title = "", expires = null)
+    private fun fetchDesktop(link: String): String? = fetch(link, 2, Ua.DESKTOP)?.body
 
     /** Facebook's own player for one link, on the host his plan carries. */
     fun embed(link: String): String {
@@ -165,19 +213,20 @@ object Device {
         return "$WWW/plugins/video.php?href=$encoded&show_text=false&autoplay=1&mute=1"
     }
 
+    /** The escapes decoded once, before anything is searched. */
+    private fun normalizeHtml(html: String): String {
+        val unicode = Regex("\\\\u([0-9a-fA-F]{4})").replace(html) {
+            it.groupValues[1].toInt(16).toChar().toString()
+        }
+        return unicode.replace("\\/", "/")
+    }
+
+    /** The value unescaped again, in the order the contract lists. */
     private fun unescape(value: String): String = value
         .replace("\\/", "/")
         .replace("\\u0025", "%")
+        .replace("\\u003D", "=")
         .replace("\\u0026", "&")
-        .replace("&amp;", "&")
-
-    /** The keys Facebook has used for the same thing, in the order this app wants them. */
-    private val KEYS = listOf(
-        "browser_native_sd_url",
-        "playable_url",
-        "sd_src",
-        "browser_native_hd_url",
-        "playable_url_quality_hd",
-        "hd_src"
-    )
+        .replace("\\u003F", "?")
+        .replace("&amp;amp;amp;", "&")
 }

@@ -15,10 +15,7 @@ object Play {
      */
     fun candidates(stream: String): List<String> {
         val out = ArrayList<String>(2)
-        val host = runCatching { android.net.Uri.parse(stream).host.orEmpty() }.getOrDefault("")
-        if (host.startsWith("video-") && host.contains("fbcdn")) {
-            out.add(stream.replace("://" + host + "/", "://z-m-" + host + "/"))
-        }
+        Device.dataSaving(stream)?.let { out.add(it) }
         out.add(stream)
         return out.distinct()
     }
