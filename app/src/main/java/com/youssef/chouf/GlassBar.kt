@@ -1,6 +1,7 @@
 package com.youssef.chouf
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -130,6 +131,49 @@ fun GlassBar(player: ExoPlayer, onClose: () -> Unit) {
             Text(formatTime(position), color = Color.White, fontSize = 12.sp)
             Text("/", color = Color(0x99FFFFFF), fontSize = 12.sp)
             Text(formatTime(duration), color = Color.White, fontSize = 12.sp)
+        }
+    }
+}
+
+/**
+ * The layer before there is anything to play.
+ *
+ * One line, and only when it is true: the share-sheet service is off, so no share can reach the
+ * layer. With it on, the layer is silent - he taps Facebook's share button and the video appears.
+ */
+@Composable
+fun GlassEmpty(serviceOn: Boolean, onEnable: () -> Unit, onClose: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xCC000000))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        CircleControlButton(size = 40.dp, onClick = onClose) {
+            Text("✕", color = Color.White, fontSize = 16.sp)
+        }
+        if (!serviceOn) {
+            Text(
+                "خدمة المشاركة غير مفعّلة",
+                color = Color.White,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Tokens.Red)
+                    .clickable { onEnable() }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text("تفعيل", color = Color.White, fontSize = 13.sp)
+            }
+        } else {
+            Box(modifier = Modifier.weight(1f))
         }
     }
 }

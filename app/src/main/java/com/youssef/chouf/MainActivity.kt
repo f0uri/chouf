@@ -56,12 +56,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val shared = intent?.takeIf { it.action == Intent.ACTION_SEND }
-            ?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
         setContent {
             ChoufTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    HomeScreen(shared)
+                    HomeScreen()
                 }
             }
         }
@@ -69,25 +67,20 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * The home screen: a title, the bubble switch, one field with one red button, the recent list,
- * and one row for the update.
+ * The home screen: a title, the bubble switch, the recent list, and one row for the update.
  *
- * Nothing on it explains what it already shows. Every action that can take a moment says so in
- * one short line under the button, and a link that does not resolve leaves its reason there
- * instead of returning the screen to the state it was in.
+ * There is no field here, because there is no pasting anywhere in this app: the bubble switches the
+ * layer on, and the share sheet inside Facebook fills it. Tapping a row in the recent list is the
+ * one other way to play something.
  */
 @Composable
-private fun HomeScreen(shared: String) {
+private fun HomeScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var overlayOn by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
     var wantBubble by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
-    var link by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf(Recent.all(context)) }
-    var loginNeeded by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<Update.Info?>(null) }
     var updateState by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(-1) }
@@ -104,73 +97,6 @@ private fun HomeScreen(shared: String) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val play: () -> Unit = {
-        if (!busy) {
-            Timing.tap()
-            val target = Links.extract(link)
-            if (target == null || !Links.looksFacebook(target)) {
-                note = "الصق رابط فيسبوك"
-            } else {
-                busy = true
-                note = "جارٍ التجهيز"
-                scope.launch {
-                    val answer = runCatching {
-                        withContext(Dispatchers.IO) { Resolve.link(context, target) }
-                    }.getOrElse {
-                        WorkerAnswer(reason = "network", detail = "تعذّر تجهيز هذا الرابط")
-                    }
-                    busy = false
-                    if (answer.ok && answer.stream.isNotBlank()) {
-                        note = ""
-                        Play.player(context, answer.stream, answer.title, target, answer.alt)
-                        recent = Recent.all(context)
-                    } else if (answer.ok && answer.image.isNotBlank()) {
-                        note = ""
-                        Play.photo(context, answer.image, target)
-                        recent = Recent.all(context)
-                    } else {
-                        note = answer.line()
-                        loginNeeded = answer.reason == "login"
-                        // A reel has no address to play, so the embed is opened. Any other link
-                        // stays here with its reason on the screen.
-                        if (Links.isReel(target)) Play.browser(context, target, reel = true)
-                    }
-                }
-            }
-        }
-    }
-
-    // A share from Facebook is played straight away: the sheet would be a step he already took.
-    LaunchedEffect(shared) {
-        if (shared.isNotBlank()) {
-            val target = Links.extract(shared)
-            if (target != null && Links.looksFacebook(target)) {
-                Timing.tap()
-                busy = true
-                note = "جارٍ التجهيز"
-                val answer = runCatching {
-                    withContext(Dispatchers.IO) { Resolve.link(context, target) }
-                }.getOrElse {
-                    WorkerAnswer(reason = "network", detail = "تعذّر تجهيز هذا الرابط")
-                }
-                busy = false
-                if (answer.ok && answer.stream.isNotBlank()) {
-                    note = ""
-                    Play.player(context, answer.stream, answer.title, target, answer.alt)
-                    recent = Recent.all(context)
-                } else if (answer.ok && answer.image.isNotBlank()) {
-                    note = ""
-                    Play.photo(context, answer.image, target)
-                    recent = Recent.all(context)
-                } else {
-                    link = target
-                    note = answer.line()
-                    if (Links.isReel(target)) Play.browser(context, target, reel = true)
-                }
-            }
-        }
     }
 
     // A silent check when the app opens: it only ever turns the row green.
@@ -223,42 +149,6 @@ private fun HomeScreen(shared: String) {
             )
         }
 
-        Spacer(Modifier.height(14.dp))
-        ChoufCard {
-            ChoufField(
-                value = link,
-                onValueChange = { link = it; note = "" },
-                placeholder = "https://www.facebook.com/…"
-            )
-            Spacer(Modifier.height(12.dp))
-            BigButton(if (busy) "جارٍ التجهيز" else "شغّل") { play() }
-            if (note.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    note,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (loginNeeded) {
-                Spacer(Modifier.height(10.dp))
-                Pill("افتح بفيسبوك", filled = false) {
-                    val target = Links.extract(link)
-                    if (target != null) {
-                        runCatching {
-                            context.startActivity(
-                                Intent(context, FacebookWebActivity::class.java)
-                                    .putExtra(FacebookWebActivity.EXTRA_URL, target)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         if (recent.isNotEmpty()) {
             SectionLabel("آخر ما شغّلت")
             ChoufCard {
@@ -285,7 +175,25 @@ private fun HomeScreen(shared: String) {
                                 }
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                         )
-                        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    scope.launch {
+                                        val answer = runCatching {
+                                            withContext(Dispatchers.IO) { Resolve.link(context, item.link) }
+                                        }.getOrNull()
+                                        if (answer != null && answer.ok && answer.stream.isNotBlank()) {
+                                            Settings.setGlassWanted(context, true)
+                                            BubbleService.startGlass(context, answer.stream, answer.alt)
+                                        }
+                                    }
+                                }
+                        ) {
                             Text(
                                 item.title.take(60),
                                 fontSize = 17.sp,

@@ -152,14 +152,19 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
      */
     private fun showGlass(stream: String, alt: String) {
         val manager = windowManager ?: return
-        if (stream.isBlank()) return
-        if (player != null && playingUrl == stream) return
+        if (player != null && playingUrl == stream && stream.isNotBlank()) return
         hideGlass(keepWanted = true)
         originalUrl = stream
         playingUrl = stream
         retried = false
         lastPosition = 0L
         Settings.setGlassWanted(this, true)
+        if (stream.isBlank()) {
+            // The layer is up and waiting for the share sheet. Nothing else on the screen.
+            addGlassControls(null)
+            removeBubble()
+            return
+        }
         Settings.setLastStream(this, stream, alt)
 
         val exo = ExoPlayer.Builder(this).setLoadControl(Media.loadControl()).build()
@@ -225,13 +230,23 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         removeBubble()
     }
 
-    private fun addGlassControls(exo: ExoPlayer) {
+    private fun addGlassControls(exo: ExoPlayer?) {
         val manager = windowManager ?: return
         val bar = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@BubbleService)
             setViewTreeSavedStateRegistryOwner(this@BubbleService)
             setContent {
-                ChoufTheme { GlassBar(player = exo, onClose = { hideGlass() }) }
+                ChoufTheme {
+                    if (exo == null) {
+                        GlassEmpty(
+                            serviceOn = AccessibilityState.isEnabled(this@BubbleService),
+                            onEnable = { AccessibilityState.openSettings(this@BubbleService) },
+                            onClose = { hideGlass() }
+                        )
+                    } else {
+                        GlassBar(player = exo, onClose = { hideGlass() })
+                    }
+                }
             }
         }
         val params = WindowManager.LayoutParams(
@@ -279,26 +294,15 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-    /** The bubble is the switch: on shows the layer, off takes it down. */
+    /** The bubble is the switch: on shows the layer, off takes it down. Nothing else is offered. */
     private fun toggleGlass() {
-        if (player != null) {
+        if (player != null || glassControls != null) {
             hideGlass()
             return
         }
         Settings.setGlassWanted(this, true)
-        val stream = Settings.lastStream(this)
-        if (stream.isBlank()) {
-            // Nothing to put in the layer yet: the sheet picks a link, and it lands in the layer.
-            runCatching {
-                startActivity(
-                    Intent(this, PasteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
-        } else {
-            showGlass(stream, Settings.lastAlt(this))
-        }
+        showGlass("", "")
     }
-
 
     private fun notification(): Notification {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -389,13 +393,12 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         if (visible) removeBubble() else addBubble()
     }
 
-    /** Drag to move, a tap to switch the layer on or off, a long press for the paste sheet. */
+    /** Drag to move, a tap to switch the layer on or off. */
     private inner class DragListener : View.OnTouchListener {
         private var startX = 0
         private var startY = 0
         private var touchX = 0f
         private var touchY = 0f
-        private var downAt = 0L
 
         override fun onTouch(view: View, event: MotionEvent): Boolean {
             val layout = params ?: return false
@@ -405,7 +408,6 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     startY = layout.y
                     touchX = event.rawX
                     touchY = event.rawY
-                    downAt = System.currentTimeMillis()
                 }
                 MotionEvent.ACTION_MOVE -> {
                     layout.x = startX + (event.rawX - touchX).toInt()
@@ -414,19 +416,7 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 }
                 MotionEvent.ACTION_UP -> {
                     val moved = abs(event.rawX - touchX) > 12 || abs(event.rawY - touchY) > 12
-                    if (!moved) {
-                        val held = System.currentTimeMillis() - downAt
-                        if (held > 400L) {
-                            runCatching {
-                                startActivity(
-                                    Intent(this@BubbleService, PasteActivity::class.java)
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        } else {
-                            toggleGlass()
-                        }
-                    }
+                    if (!moved) toggleGlass()
                 }
             }
             return true
