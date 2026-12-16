@@ -45,7 +45,7 @@ object Device {
 
     /** The same address with the data-saving host, when the host is one Facebook serves. */
     fun dataSaving(url: String): String? {
-        val host = runCatching { android.net.Uri.parse(url).host.orEmpty() }.getOrDefault("")
+        val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
         if (!host.startsWith("video-") || !host.contains("fbcdn")) return null
         return url.replace("://" + host + "/", "://z-m-" + host + "/")
     }
