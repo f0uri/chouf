@@ -15,13 +15,34 @@ import org.junit.Test
 class DeviceTest {
 
     @Test
-    fun theStandardQualityIsChosenBeforeTheHighOne() {
+    fun theHighestQualityIsChosenAndTheStandardIsKeptUnderIt() {
         val html = """
-            {"browser_native_hd_url":"https:\/\/video.xx.fbcdn.net\/v\/hd.mp4?_nc_cat=1&oe=2",
-             "browser_native_sd_url":"https:\/\/video.xx.fbcdn.net\/v\/sd.mp4?_nc_cat=1&oe=1"}
+            {"browser_native_sd_url":"https:\/\/video.xx.fbcdn.net\/v\/sd.mp4?_nc_cat=1&oe=1",
+             "browser_native_hd_url":"https:\/\/video.xx.fbcdn.net\/v\/hd.mp4?_nc_cat=1&oe=2"}
         """.trimIndent()
 
-        assertEquals("https://video.xx.fbcdn.net/v/sd.mp4?_nc_cat=1&oe=1", Device.parse(html))
+        val chosen = Device.parse(html)
+
+        assertEquals("https://video.xx.fbcdn.net/v/hd.mp4?_nc_cat=1&oe=2", chosen)
+        assertEquals(
+            "https://video.xx.fbcdn.net/v/sd.mp4?_nc_cat=1&oe=1",
+            Device.alternative(html, chosen.orEmpty())
+        )
+    }
+
+    @Test
+    fun aPageWithOnlyOneAddressHasNoAlternative() {
+        val html = """{"playable_url":"https:\/\/video.xx.fbcdn.net\/v\/a.mp4"}"""
+
+        assertEquals("https://video.xx.fbcdn.net/v/a.mp4", Device.parse(html))
+        assertEquals("", Device.alternative(html, "https://video.xx.fbcdn.net/v/a.mp4"))
+    }
+
+    @Test
+    fun aLivePlaylistIsAnAddressLikeAnyOther() {
+        val html = """{"hls_playlist_url":"https:\/\/video.xx.fbcdn.net\/live\/index.m3u8"}"""
+
+        assertEquals("https://video.xx.fbcdn.net/live/index.m3u8", Device.parse(html))
     }
 
     @Test
@@ -66,13 +87,14 @@ class DeviceTest {
     }
 
     @Test
-    fun theOriginalPlaysFirstAndTheTwinIsOnlyBesideIt() {
-        val stream = "https://video-sea5-1.xx.fbcdn.net/o1/v/a.mp4"
-        val candidates = Play.candidates(stream)
+    fun theChosenAddressPlaysFirstAndTheStandardIsUnderIt() {
+        val hd = "https://video-sea5-1.xx.fbcdn.net/o1/v/hd.mp4"
+        val sd = "https://video-sea5-1.xx.fbcdn.net/o1/v/sd.mp4"
+        val candidates = Play.candidates(hd, sd)
 
-        assertEquals(2, candidates.size)
-        assertEquals(stream, candidates[0])
-        assertTrue(candidates[1].startsWith("https://z-m-video"))
+        assertEquals(listOf(hd, sd), candidates)
+        // The twin is derived from whichever address is playing, not carried in this list.
+        assertTrue(Device.dataSaving(hd)!!.startsWith("https://z-m-video"))
     }
 
     @Test
