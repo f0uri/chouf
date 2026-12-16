@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -46,6 +48,7 @@ class BrowserActivity : ComponentActivity() {
         const val EXTRA_EMBED = "embed"
         private const val GIVE_UP_MS = 30_000L
         private const val PROBE_MS = 900L
+        private const val FIRST_PROBE_MS = 1_200L
 
         /** The largest video on the page, and the address it is actually playing. */
         private const val PROBE =
@@ -64,9 +67,10 @@ class BrowserActivity : ComponentActivity() {
         setContent {
             ChoufTheme {
                 var message by remember { mutableStateOf("جارٍ تحميل الصفحة") }
+                var reloads by remember { mutableStateOf(0) }
                 val handler = remember { Handler(Looper.getMainLooper()) }
                 val web = remember { mutableStateOf<WebView?>(null) }
-                val started = remember { System.currentTimeMillis() }
+                val started = remember { java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()) }
                 var handedOver by remember { mutableStateOf(false) }
 
                 val probe = remember {
@@ -80,8 +84,18 @@ class BrowserActivity : ComponentActivity() {
                                     handedOver = true
                                     Play.player(this@BrowserActivity, url, "ريل")
                                     finish()
-                                } else if (System.currentTimeMillis() - started > GIVE_UP_MS) {
-                                    message = "لم يظهر فيديو في هذه الصفحة"
+                                } else if (System.currentTimeMillis() - started.get() > GIVE_UP_MS) {
+                                    // Nothing in thirty seconds: the embed is loaded once more
+                                    // before the screen gives up on it.
+                                    if (reloads < 1) {
+                                        reloads += 1
+                                        started.set(System.currentTimeMillis())
+                                        message = "جارٍ إعادة التحميل"
+                                        web.value?.loadUrl(target)
+                                        handler.postDelayed(this, PROBE_MS)
+                                    } else {
+                                        message = "لم يظهر فيديو في هذه الصفحة"
+                                    }
                                 } else {
                                     handler.postDelayed(this, PROBE_MS)
                                 }
@@ -91,7 +105,7 @@ class BrowserActivity : ComponentActivity() {
                 }
 
                 DisposableEffect(Unit) {
-                    handler.postDelayed(probe, PROBE_MS)
+                    handler.postDelayed(probe, FIRST_PROBE_MS)
                     onDispose {
                         handler.removeCallbacksAndMessages(null)
                         web.value?.destroy()
@@ -105,10 +119,17 @@ class BrowserActivity : ComponentActivity() {
                             WebView(context).apply {
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
+                                settings.databaseEnabled = true
                                 settings.mediaPlaybackRequiresUserGesture = false
-                                // A browser view's own user agent is what gets an in-app view
-                                // treated as one; the app asks as the phone's browser instead.
-                                settings.userAgentString = BrowserUa.VALUE
+                                settings.loadWithOverviewMode = true
+                                settings.useWideViewPort = true
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                                // The same client Facebook's own app presents, so the embed
+                                // answers a player instead of a wall.
+                                settings.userAgentString = Ua.FB
+                                CookieManager.getInstance().setAcceptCookie(true)
+                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                                 webChromeClient = WebChromeClient()
                                 webViewClient = object : WebViewClient() {
                                     private var rewritten = 0

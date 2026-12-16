@@ -6,11 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Reading a stream address out of a Facebook page, on the device.
+ * Reading a media address out of a Facebook page, on the device.
  *
  * The fixtures use the shapes the page has carried: JSON-escaped slashes, the sd/hd pair, the
- * playable_url family, and the same address written twice. The order is the app's own decision:
- * the standard quality is h264 and plays, the high quality has come back vp9 and av1.
+ * playable_url family, escaped separators inside the query, and a page with no key at all where
+ * only a plain address is left to find.
  */
 class DeviceTest {
 
@@ -21,42 +21,62 @@ class DeviceTest {
              "browser_native_sd_url":"https:\/\/video.xx.fbcdn.net\/v\/sd.mp4?_nc_cat=1&oe=1"}
         """.trimIndent()
 
-        val urls = Device.parseStreams(html)
-
-        assertEquals("https://video.xx.fbcdn.net/v/sd.mp4?_nc_cat=1&oe=1", urls.first())
-        assertTrue(urls.any { it.endsWith("hd.mp4?_nc_cat=1&oe=2") })
+        assertEquals("https://video.xx.fbcdn.net/v/sd.mp4?_nc_cat=1&oe=1", Device.parse(html))
     }
 
     @Test
-    fun theSameAddressTwiceIsKeptOnce() {
+    fun theEscapedSeparatorsAreDecodedInTheAddress() {
+        val html = """{"playable_url":"https:\/\/video.xx.fbcdn.net\/v\/a.mp4?token\u003D1\u0026oe\u003D2"}"""
+
+        assertEquals("https://video.xx.fbcdn.net/v/a.mp4?token=1&oe=2", Device.parse(html))
+    }
+
+    @Test
+    fun aPageWithNoKeyStillGivesUpItsPlainAddress() {
         val html = """
-            {"playable_url":"https:\/\/video.xx.fbcdn.net\/v\/a.mp4","sd_src":"https:\/\/video.xx.fbcdn.net\/v\/a.mp4"}
+            <html><body><script>var x = "https:\/\/video.xx.fbcdn.net\/o1\/v\/t2\/clip.mp4?x=1";</script>
+            <a href="https://example.com/page">no</a></body></html>
         """.trimIndent()
 
-        assertEquals(1, Device.parseStreams(html).size)
+        assertEquals("https://video.xx.fbcdn.net/o1/v/t2/clip.mp4?x=1", Device.parse(html))
     }
 
     @Test
-    fun aPageWithNoVideoAddressAnswersNothing() {
-        assertTrue(Device.parseStreams("<html><body>Just a moment...</body></html>").isEmpty())
-        assertTrue(Device.parseStreams(null).isEmpty())
+    fun aPlaylistIsKeptAsAnAddressToo() {
+        val html = """<script src="https://video.xx.fbcdn.net/v/playlist.m3u8"></script>"""
+
+        assertEquals("https://video.xx.fbcdn.net/v/playlist.m3u8", Device.parse(html))
     }
 
     @Test
-    fun theDataSavingHostIsDerivedFromTheSameAddress() {
-        // The shape Facebook actually serves: the host starts with "video-", which is the part
-        // the data-saving host replaces.
+    fun aPageWithNoMediaAtAllAnswersNothing() {
+        assertNull(Device.parse("<html><body>Just a moment...</body></html>"))
+        assertNull(Device.parse(null))
+        assertTrue(Device.scan("<html><body>Nothing here</body></html>").isEmpty())
+    }
+
+    @Test
+    fun theDataSavingTwinIsTheSameAddressOnTheOtherHost() {
         assertEquals(
             "https://z-m-video-sea5-1.xx.fbcdn.net/o1/v/a.mp4?token=1",
             Device.dataSaving("https://video-sea5-1.xx.fbcdn.net/o1/v/a.mp4?token=1")
         )
-        // A host Facebook does not serve this way is left alone.
+        // An address that is not on the video host has no twin.
         assertNull(Device.dataSaving("https://cdn.example/v/a.mp4"))
     }
 
     @Test
+    fun theTwinIsOfferedBeforeTheOriginal() {
+        val stream = "https://video-sea5-1.xx.fbcdn.net/o1/v/a.mp4"
+        val candidates = Play.candidates(stream)
+
+        assertEquals(2, candidates.size)
+        assertTrue(candidates[0].startsWith("https://z-m-video"))
+        assertEquals(stream, candidates[1])
+    }
+
+    @Test
     fun theHostHisPlanResetsIsRewrittenOntoTheOneItCarries() {
-        // Facebook sends a browser view on to web.facebook.com, which his plan cuts.
         assertEquals(
             "https://www.facebook.com/plugins/video.php?href=abc&show_text=false",
             Device.normalize("https://web.facebook.com/plugins/video.php?href=abc&show_text=false")
@@ -65,39 +85,36 @@ class DeviceTest {
             "https://m.facebook.com/reel/123/",
             Device.normalize("https://mbasic.facebook.com/reel/123/")
         )
-        // An address already on a host his plan carries is left exactly as it is.
         assertEquals(
             "https://www.facebook.com/watch/?v=9",
             Device.normalize("https://www.facebook.com/watch/?v=9")
         )
-        // And one that is not Facebook at all is not touched.
         assertEquals("https://example.com/a?b=1", Device.normalize("https://example.com/a?b=1"))
     }
 
     @Test
-    fun theLighterFreeHostKeepsTheSamePath() {
-        assertEquals(
-            "https://m.facebook.com/watch/?v=9",
-            Device.lighter("https://www.facebook.com/watch/?v=9")
-        )
-        // Already there, or not a Facebook address: nothing to try.
-        assertNull(Device.lighter("https://m.facebook.com/watch/?v=9"))
-        assertNull(Device.lighter("https://example.com/watch/?v=9"))
-    }
-
-    @Test
-    fun theEmbedAddressCarriesTheLinkEncoded() {
-        val embed = Device.embed("https://www.facebook.com/share/v/18u9rEiAdR/")
-
-        assertTrue(embed.startsWith("https://www.facebook.com/plugins/video.php?href=https%3A%2F%2F"))
-        assertTrue(embed.contains("autoplay=1"))
-    }
-
-    @Test
-    fun theEmbedIsNeverAskedOnAHostThePlanResets() {
+    fun theEmbedIsAskedForOnTheHostHisPlanCarries() {
         val embed = Device.embed("https://web.facebook.com/reel/123/")
 
         assertTrue(embed.startsWith("https://www.facebook.com/plugins/video.php?href="))
         assertTrue(embed.contains("https%3A%2F%2Fwww.facebook.com%2Freel%2F123%2F"))
+        assertTrue(embed.contains("autoplay=1"))
+    }
+
+    @Test
+    fun aReelIsRecognisedInAllThreeShapes() {
+        assertTrue(Links.isReel("https://www.facebook.com/reel/1831154631431993/"))
+        assertTrue(Links.isReel("https://www.facebook.com/share/r/18u9rEiAdR/"))
+        assertTrue(Links.isReel("https://fb.watch/rAbCdEf/"))
+
+        assertEquals(LinkKind.PAGE, Links.classify("https://www.facebook.com/watch/?v=10153231379946729"))
+        assertEquals(LinkKind.PAGE, Links.classify("https://www.facebook.com/someone/videos/123456/"))
+    }
+
+    @Test
+    fun theUserAgentIsTheOneFacebookAnswers() {
+        assertTrue(Ua.FB.contains("[FBAN/EMA;FBLC/ar_AR;FB_WAB/368.0.0.5.95]"))
+        assertTrue(Ua.FB.contains("Chrome/88.0.4324.93"))
+        assertTrue(Ua.DESKTOP.contains("Windows NT 10.0"))
     }
 }
