@@ -204,6 +204,15 @@ class DeviceTest {
     }
 
     @Test
+    fun theEnglishSheetClicksOnlyCopyLink() {
+        // His blue app is in English: these are the rows on that sheet, and one of them is ours.
+        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("Copy link", null))
+        listOf("Share now", "Feed", "Public", "Meta AI", "WhatsApp", "Messenger", "Group")
+            .forEach { assertEquals(0, ShareSheet.score(it, null)) }
+        assertTrue(!ShareSheet.shouldClick(0))
+    }
+
+    @Test
     fun theDumpSaysWhatTheServiceActuallySaw() {
         val samples = listOf(
             Diagnostics.Sample("نسخ الرابط", "com.facebook.lite:id/copy_link"),
