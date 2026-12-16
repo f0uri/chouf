@@ -60,15 +60,17 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
     }
 
     fun play() {
-        val target = link.trim()
-        if (!Links.looksFacebook(target)) {
+        if (busy) return
+        val target = Links.extract(link)
+        if (target == null || !Links.looksFacebook(target)) {
             status = "الصق رابط فيسبوك"
             return
         }
         busy = true
         status = "جارٍ التجهيز"
         scope.launch {
-            val answer = withContext(Dispatchers.IO) { Resolve.link(context, target) }
+            val answer = runCatching { withContext(Dispatchers.IO) { Resolve.link(context, target) } }
+                .getOrElse { WorkerAnswer(reason = "network", detail = "تعذّر تجهيز هذا الرابط") }
             busy = false
             if (answer.ok && answer.stream.isNotBlank()) {
                 status = ""
@@ -77,9 +79,12 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
             } else {
                 status = answer.line()
                 needsLogin = answer.reason == "login"
-                // A reel has no address to play, so the page is opened instead of failing.
-                Play.browser(context, target, reel = Links.classify(target) != LinkKind.PAGE)
-                onFinished()
+                // A reel has no address to play, so the page is opened instead of failing. Any
+                // other link stays here with the reason on screen.
+                if (Links.isReel(target)) {
+                    Play.browser(context, target, reel = true)
+                    onFinished()
+                }
             }
         }
     }
