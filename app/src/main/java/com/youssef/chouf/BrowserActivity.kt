@@ -2,48 +2,134 @@ package com.youssef.chouf
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
  * The page itself, in a browser view.
  *
- * This is the path a reel has, and the fallback for anything the Worker cannot resolve: the
- * video plays inside Facebook's own player, so no address has to be read out of it. No login is
- * offered here and none is attempted.
+ * For a reel the page is loaded through Facebook's own embed, and the video element it mounts is
+ * watched: if it exposes an mp4 the address is handed to our player, which is the only way a
+ * reel becomes playable here. If nothing appears in thirty seconds the screen says so instead of
+ * spinning. No login is offered and none is attempted.
  */
 class BrowserActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_URL = "url"
+        const val EXTRA_EMBED = "embed"
+        private const val GIVE_UP_MS = 30_000L
+        private const val PROBE_MS = 900L
+
+        /** The largest video on the page, and the address it is actually playing. */
+        private const val PROBE =
+            "(function(){var v=document.querySelectorAll('video');var best=null;var area=0;" +
+                "for(var i=0;i<v.length;i++){var r=v[i].getBoundingClientRect();" +
+                "var a=(r.width||0)*(r.height||0);if(a>=area&&(v[i].currentSrc||v[i].src)){area=a;best=v[i];}}" +
+                "return best?(best.currentSrc||best.src||''):''})()"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val url = intent.getStringExtra(EXTRA_URL).orEmpty()
+        val link = intent.getStringExtra(EXTRA_URL).orEmpty()
+        val embed = intent.getBooleanExtra(EXTRA_EMBED, false)
+        val target = if (embed) embedUrl(link) else link
         setContent {
             ChoufTheme {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mediaPlaybackRequiresUserGesture = false
-                            webChromeClient = WebChromeClient()
-                            webViewClient = WebViewClient()
-                            loadUrl(url)
+                var message by remember { mutableStateOf("جارٍ تحميل الصفحة") }
+                val handler = remember { Handler(Looper.getMainLooper()) }
+                val web = remember { mutableStateOf<WebView?>(null) }
+                val started = remember { System.currentTimeMillis() }
+                var handedOver by remember { mutableStateOf(false) }
+
+                val probe = remember {
+                    object : Runnable {
+                        override fun run() {
+                            val view = web.value ?: return
+                            if (handedOver) return
+                            view.evaluateJavascript(PROBE) { raw ->
+                                val url = raw.orEmpty().trim().trim('"')
+                                if (!handedOver && url.startsWith("http") && url.contains(".mp4")) {
+                                    handedOver = true
+                                    Play.player(this@BrowserActivity, url, "ريل")
+                                    finish()
+                                } else if (System.currentTimeMillis() - started > GIVE_UP_MS) {
+                                    message = "لم يظهر فيديو في هذه الصفحة"
+                                } else {
+                                    handler.postDelayed(this, PROBE_MS)
+                                }
+                            }
                         }
                     }
-                )
+                }
+
+                DisposableEffect(Unit) {
+                    handler.postDelayed(probe, PROBE_MS)
+                    onDispose {
+                        handler.removeCallbacksAndMessages(null)
+                        web.value?.destroy()
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { context ->
+                            WebView(context).apply {
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.mediaPlaybackRequiresUserGesture = false
+                                webChromeClient = WebChromeClient()
+                                webViewClient = WebViewClient()
+                                loadUrl(target)
+                                web.value = this
+                            }
+                        }
+                    )
+                    if (message.isNotEmpty()) {
+                        Text(
+                            message,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        )
+                    }
+                }
             }
         }
+    }
+
+    private fun embedUrl(link: String): String {
+        val encoded = runCatching { java.net.URLEncoder.encode(link, "UTF-8") }.getOrDefault(link)
+        return "https://www.facebook.com/plugins/video.php?href=$encoded&show_text=false&autoplay=1&mute=1"
     }
 }

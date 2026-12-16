@@ -2,12 +2,15 @@ package com.youssef.chouf
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,29 +22,33 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/**
- * The app's own screen: the bubble switch, the Worker address, and the same paste sheet the
- * bubble opens.
- */
+/** شوف, drawn to the approved comps: the same cards, the same pills, the same red. */
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,7 +57,9 @@ class MainActivity : ComponentActivity() {
             ?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
         setContent {
             ChoufTheme {
-                HomeScreen(shared)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    HomeScreen(shared)
+                }
             }
         }
     }
@@ -59,9 +68,36 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HomeScreen(shared: String) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var overlayOn by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
     var base by remember { mutableStateOf(Settings.workerBase(context)) }
-    var saved by remember { mutableStateOf(Settings.isConfigured(context)) }
+    var configured by remember { mutableStateOf(Settings.isConfigured(context)) }
+    var recent by remember { mutableStateOf(Recent.all(context)) }
+    var status by remember { mutableStateOf("") }
+    var update by remember { mutableStateOf<Update.Info?>(null) }
+    var updateState by remember { mutableStateOf("") }
+    var progress by remember { mutableStateOf(-1) }
+
+    // A share from Facebook is played straight away: the sheet would be a step he already took.
+    LaunchedEffect(shared) {
+        if (shared.isNotBlank() && Links.looksFacebook(shared)) {
+            val target = shared.substringAfter("http").let { "http$it" }.substringBefore(' ')
+            val answer = withContext(Dispatchers.IO) { Worker.resolve(Settings.workerBase(context), target) }
+            if (answer.ok && answer.stream.isNotBlank()) {
+                Play.player(context, answer.stream, answer.title, target)
+                recent = Recent.all(context)
+            } else {
+                status = answer.line()
+                Play.browser(context, target, reel = true)
+            }
+        }
+    }
+
+    // A silent check when the app opens: it only ever turns the row green.
+    LaunchedEffect(Unit) {
+        val found = withContext(Dispatchers.IO) { Update.latest() }
+        if (found != null && Update.isNewer(found.version, BuildConfig.VERSION_NAME)) update = found
+    }
 
     Column(
         modifier = Modifier
@@ -69,133 +105,277 @@ private fun HomeScreen(shared: String) {
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(20.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
-        Text("شوف", color = MaterialTheme.colorScheme.onBackground, fontSize = 28.sp)
-        Spacer(Modifier.height(4.dp))
+        Text("شوف", fontSize = 34.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
         Text(
             "فقاعة صغيرة فوق التطبيقات: الصق رابط فيسبوك وشغّله في مشغّلنا.",
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 14.sp
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(20.dp))
 
-        Section {
-            Text("الفقاعة", fontSize = 17.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (overlayOn) "الفقاعة مسموح بها" else "تحتاج إذن الظهور فوق التطبيقات",
-                fontSize = 14.sp
+        SectionLabel("الفقاعة")
+        ChoufCard {
+            SettingRow(
+                title = "الفقاعة",
+                subtitle = if (overlayOn) "مسموح بها فوق التطبيقات" else "تحتاج إذن الظهور فوق التطبيقات",
+                checked = overlayOn,
+                onCheckedChange = { wanted ->
+                    if (wanted && !AndroidSettings.canDrawOverlays(context)) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:" + context.packageName)
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    } else if (wanted) {
+                        BubbleService.start(context)
+                        overlayOn = true
+                    } else {
+                        context.stopService(Intent(context, BubbleService::class.java))
+                        overlayOn = false
+                    }
+                }
             )
+        }
+        if (!overlayOn) {
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    if (!AndroidSettings.canDrawOverlays(context)) {
-                        // The system's own page for this one permission, not a custom imitation.
-                        val intent = Intent(
+            BigButton("تشغيل الفقاعة") {
+                runCatching {
+                    context.startActivity(
+                        Intent(
                             AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
                             Uri.parse("package:" + context.packageName)
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { context.startActivity(intent) }
-                    } else if (overlayOn) {
-                        context.stopService(Intent(context, BubbleService::class.java))
-                        overlayOn = false
-                    } else {
-                        if (Build.VERSION.SDK_INT >= 33) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                        .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-                                )
-                            }
-                        }
-                        BubbleService.start(context)
-                        overlayOn = true
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent)
-            ) {
-                Text(if (overlayOn) "إخفاء الفقاعة" else "تشغيل الفقاعة")
+                    )
+                }
             }
-            Spacer(Modifier.height(6.dp))
-            Text("يمكن إخفاؤها في أي وقت من الإشعار.", fontSize = 12.sp)
         }
+        Text(
+            "يمكن إخفاؤها في أي وقت من الإشعار.",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            textAlign = TextAlign.Center
+        )
 
-        Spacer(Modifier.height(16.dp))
-
-        Section {
-            Text("عنوان Worker", fontSize = 17.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(if (saved) "مضبوط" else "غير مضبوط بعد", fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+        SectionLabel("عنوان Worker")
+        ChoufCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (configured) "مضبوط" else "غير مضبوط بعد",
+                    fontSize = 14.sp,
+                    color = if (configured) MaterialTheme.colorScheme.onSurfaceVariant else Tokens.Red
+                )
+                Text("عنوان Worker", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.height(10.dp))
+            ChoufField(
                 value = base,
                 onValueChange = { base = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                placeholder = { Text("https://…workers.dev", fontSize = 14.sp) }
+                placeholder = "https://…workers.dev"
             )
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    Settings.setWorkerBase(context, base)
-                    base = Settings.workerBase(context)
-                    saved = Settings.isConfigured(context)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent)
-            ) { Text("حفظ") }
+            Spacer(Modifier.height(12.dp))
+            BigButton("حفظ") {
+                Settings.setWorkerBase(context, base)
+                base = Settings.workerBase(context)
+                configured = Settings.isConfigured(context)
+            }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
+        ChoufCard {
+            Text("الصق رابط فيسبوك", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(10.dp))
+            ChoufField(
+                value = status.takeIf { it.startsWith("http") }.orEmpty(),
+                onValueChange = { status = it },
+                placeholder = "https://www.facebook.com/…"
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
+            ) {
+                Pill("لصق", filled = false) {
+                    val text = clipboardText(context)
+                    if (text.isBlank()) status = "الحافظة فارغة" else status = text
+                }
+                Pill("شغّل") {
+                    val target = status.trim()
+                    if (!Links.looksFacebook(target)) {
+                        status = "الصق رابط فيسبوك"
+                    } else {
+                        scope.launch {
+                            val answer = withContext(Dispatchers.IO) {
+                                Worker.resolve(Settings.workerBase(context), target)
+                            }
+                            if (answer.ok && answer.stream.isNotBlank()) {
+                                Play.player(context, answer.stream, answer.title, target)
+                                recent = Recent.all(context)
+                                status = ""
+                            } else {
+                                status = answer.line()
+                                Play.browser(context, target, reel = true)
+                            }
+                        }
+                    }
+                }
+            }
+            if (status.isNotEmpty() && !status.startsWith("http")) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    status,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
 
-        LinkSheet(modifier = Modifier.fillMaxWidth(), compact = true)
-
-        val recent = remember { mutableStateOf(Recent.all(context)) }
-        if (recent.value.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Section {
-                Text("آخر ما شغّلت", fontSize = 17.sp)
-                Spacer(Modifier.height(6.dp))
-                recent.value.forEach { item ->
+        if (recent.isNotEmpty()) {
+            SectionLabel("آخر ما شغّلت")
+            ChoufCard {
+                recent.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "حذف",
+                            fontSize = 15.sp,
+                            color = Tokens.Red,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    interactionSource = MutableInteractionSource(),
+                                    indication = null
+                                ) {
+                                    Recent.remove(context, item.link)
+                                    recent = Recent.all(context)
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(
-                                text = item.title.take(48),
-                                fontSize = 14.sp,
+                                item.title.take(60),
+                                fontSize = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(item.link.take(48), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                item.link.take(70),
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        TextButton(onClick = {
-                            Recent.remove(context, item.link)
-                            recent.value = Recent.all(context)
-                        }) { Text("حذف", color = Accent, fontSize = 13.sp) }
                     }
                 }
             }
         }
 
-        if (shared.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text("رابط مستلم: " + shared.take(60), fontSize = 12.sp)
+        SectionLabel("تحديث التطبيق")
+        val found = update
+        if (found != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Tokens.Green)
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0x33FFFFFF))
+                        .clickable(
+                            interactionSource = MutableInteractionSource(),
+                            indication = null
+                        ) {
+                            scope.launch {
+                                progress = 0
+                                updateState = "جارٍ التنزيل"
+                                val file = withContext(Dispatchers.IO) {
+                                    Update.download(context, found.apkUrl) { percent -> progress = percent }
+                                }
+                                updateState = ""
+                                if (file != null) Update.install(context, file) else updateState = "تعذّر التنزيل"
+                            }
+                        }
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        if (progress in 0..99) "$progress%" else "تثبيت",
+                        color = Color.White,
+                        fontSize = 15.sp
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f).padding(start = 14.dp)
+                ) {
+                    Text(
+                        "يتوفر تحديث v" + found.version,
+                        fontSize = 17.sp,
+                        color = Color.White
+                    )
+                    Text(
+                        if (updateState.isNotEmpty()) updateState else "اضغط تثبيت ليتثبت من داخل التطبيق.",
+                        fontSize = 14.sp,
+                        color = Color(0xCCFFFFFF)
+                    )
+                }
+            }
+        } else {
+            ChoufCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Pill("تحقق من التحديث", filled = false) {
+                        scope.launch {
+                            updateState = "جارٍ التحقق"
+                            val latest = withContext(Dispatchers.IO) { Update.latest() }
+                            if (latest != null && Update.isNewer(latest.version, BuildConfig.VERSION_NAME)) {
+                                update = latest
+                            }
+                            updateState = if (latest == null) "تعذّر التحقق" else ""
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("تحديث التطبيق", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            if (updateState.isNotEmpty()) updateState
+                            else "الإصدار " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
+
+        Spacer(Modifier.height(28.dp))
     }
 }
 
-@Composable
-private fun Section(content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(18.dp)
-    ) {
-        content()
-    }
+private fun clipboardText(context: android.content.Context): String {
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+        as? android.content.ClipboardManager ?: return ""
+    return clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+        ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
 }

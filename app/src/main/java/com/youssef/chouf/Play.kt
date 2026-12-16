@@ -6,9 +6,26 @@ import android.content.Intent
 /** The two ways a link can end: our own player, or the page itself in a browser view. */
 object Play {
 
+    /**
+     * The data-saving host, tried first.
+     *
+     * Facebook serves the same file from a host whose leading "video-" is "z-m-video-". Carriers
+     * that bundle Facebook zero-rate that host, so when it plays it costs him nothing. It is not
+     * a claim: the player falls straight back to the address the Worker gave.
+     */
+    fun candidates(stream: String): List<String> {
+        val out = ArrayList<String>(2)
+        val host = runCatching { android.net.Uri.parse(stream).host.orEmpty() }.getOrDefault("")
+        if (host.startsWith("video-") && host.contains("fbcdn")) {
+            out.add(stream.replace("://" + host + "/", "://z-m-" + host + "/"))
+        }
+        out.add(stream)
+        return out.distinct()
+    }
+
     fun player(context: Context, stream: String, title: String, link: String = "") {
         val intent = Intent(context, PlayerActivity::class.java)
-            .putExtra(PlayerActivity.EXTRA_URL, stream)
+            .putStringArrayListExtra(PlayerActivity.EXTRA_URLS, ArrayList(candidates(stream)))
             .putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_LINK, link)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -16,12 +33,14 @@ object Play {
     }
 
     /**
-     * The fallback, and the only path a reel has: the page plays itself inside a browser view, so
-     * nothing has to be extracted. It is offered, never opened on its own.
+     * The fallback, and the path a reel has: the page plays itself inside a browser view, so
+     * nothing has to be extracted. A reel is embedded through Facebook's own player and the
+     * address it mounts is handed to our player when it appears.
      */
-    fun browser(context: Context, link: String) {
+    fun browser(context: Context, link: String, reel: Boolean = false) {
         val intent = Intent(context, BrowserActivity::class.java)
             .putExtra(BrowserActivity.EXTRA_URL, link)
+            .putExtra(BrowserActivity.EXTRA_EMBED, reel)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
