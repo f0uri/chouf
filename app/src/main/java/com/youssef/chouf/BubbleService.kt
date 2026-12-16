@@ -162,7 +162,7 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         if (stream.isBlank()) {
             // The layer is up and waiting for the share sheet. Nothing else on the screen.
             addGlassControls(null)
-            removeBubble()
+            refreshBubble()
             return
         }
         Settings.setLastStream(this, stream, alt)
@@ -229,7 +229,7 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         handler.post(tick)
 
         addGlassControls(exo)
-        removeBubble()
+        refreshBubble()
     }
 
     private fun addGlassControls(exo: ExoPlayer?) {
@@ -289,7 +289,7 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         player = null
         playingUrl = ""
         if (!keepWanted) Settings.setGlassWanted(this, false)
-        if (!playerVisible) addBubble()
+        if (!playerVisible) refreshBubble()
     }
 
     private fun overlayType(): Int =
@@ -360,6 +360,8 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Tokens.Red.toArgb())
+                // Armed: a white ring, so he can see the layer is on before he shares.
+                if (armed()) setStroke((3 * resources.displayMetrics.density).toInt(), Color.WHITE)
             }
             setOnTouchListener(DragListener())
         }
@@ -385,6 +387,14 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             bubble = view
             params = layout
         }
+    }
+
+    /** True while the layer is up: the bubble wears a ring for it. */
+    private fun armed(): Boolean = player != null || glassControls != null
+
+    private fun refreshBubble() {
+        removeBubble()
+        addBubble()
     }
 
     private fun removeBubble() {
