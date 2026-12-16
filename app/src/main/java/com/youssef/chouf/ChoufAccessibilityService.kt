@@ -63,23 +63,22 @@ class ChoufAccessibilityService : AccessibilityService() {
 
         val root = rootInActiveWindow ?: return
         val labels = collect(root) { node -> node.text?.toString() ?: node.contentDescription?.toString() }
+        if (labels.any { ShareSheet.isShareLabel(it) }) shareLabelSeen = true
+        val heading = labels.any { ShareSheet.isSheetHeading(it) }
 
-        // The app's own window: watch for the share label, and never tap anything here.
-        if (!sheetOnScreen) {
-            if (labels.any { ShareSheet.isShareLabel(it) }) shareLabelSeen = true
-            return
-        }
-        // The share sheet: a weak match waits for the next event instead of guessing.
+        // Nothing is tapped until a sheet is actually on the screen: the resolver, Facebook
+        // Lite's own sheet heading, or a share label with the row inside a dialog.
         if (System.currentTimeMillis() - lastClickAt < CLICK_COOLDOWN_MS) return
         val row = findCopyRow(root) ?: return
         val score = ShareSheet.score(
             row.text?.toString() ?: row.contentDescription?.toString(),
             row.viewIdResourceName
         )
-        val containers = ancestorsOf(root, row)
-        val dialog = containers.any { ShareSheet.isContainer(it) }
-        if (!ShareSheet.shouldClick(score, sheetOnScreen, shareLabelSeen, dialog)) return
-        if (!row.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+        val dialog = ancestorsOf(root, row).any { ShareSheet.isContainer(it) }
+        if (!ShareSheet.shouldClick(score, sheetOnScreen, heading, shareLabelSeen, dialog)) return
+        // The label sits in a text view; the thing that takes a tap is the row around it.
+        val target = clickableAround(row) ?: row
+        if (!target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
 
         val stamp = System.currentTimeMillis()
         lastClickAt = stamp
@@ -139,6 +138,18 @@ class ChoufAccessibilityService : AccessibilityService() {
         }
         out.add(root.className?.toString())
         return out
+    }
+
+    /** The nearest ancestor that takes a tap, which is the row around the label. */
+    private fun clickableAround(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth < 6) {
+            if (current.isClickable) return current
+            current = current.parent
+            depth++
+        }
+        return null
     }
 
     private fun findCopyRow(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {

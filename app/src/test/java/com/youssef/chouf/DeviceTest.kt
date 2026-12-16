@@ -185,15 +185,30 @@ class DeviceTest {
         // A bare "copy" row scores nothing at all, wherever it is.
         assertEquals(0, ShareSheet.score("نسخ", null))
         assertEquals(0, ShareSheet.score("copy", "com.facebook.lite:id/some_row"))
-        assertTrue(!ShareSheet.shouldClick(0, true, true, true))
+        assertTrue(!ShareSheet.shouldClick(0, true, false, true, true))
         // The exact row, but no share sheet on screen and no share label seen: still nothing.
         assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("نسخ الرابط", null))
-        assertTrue(!ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, false, false, true))
+        assertTrue(!ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, false, false, false, true))
         // The system sheet, exact row: the one case that clicks.
-        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, true, false, false))
+        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, true, false, false, false))
         // Inside the app, but a share label was seen and the row is in a dialog: also fine.
-        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_RESOURCE_ID, false, true, true))
+        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_RESOURCE_ID, false, false, true, true))
         assertTrue(ShareSheet.isContainer("android.app.Dialog"))
+    }
+
+    @Test
+    fun facebookLitesOwnSheetIsRecognisedByItsHeading() {
+        // The heading on his phone, «مشاركة في», is the signal: no resolver package involved.
+        assertTrue(ShareSheet.isSheetHeading("مشاركة في"))
+        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, false, true, false, false))
+        // The other rows in that sheet are not the copy row and score nothing.
+        assertEquals(0, ShareSheet.score("مشاركة على الموجز", null))
+        assertEquals(0, ShareSheet.score("حالة واتساب", null))
+        assertEquals(0, ShareSheet.score("الرسائل", null))
+        assertEquals(0, ShareSheet.score("واتساب", null))
+        assertEquals(0, ShareSheet.score("instagram", null))
+        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("نسخ الرابط", null))
+        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("Copy link", null))
     }
 
     @Test
