@@ -136,6 +136,9 @@ class ChoufAccessibilityService : AccessibilityService() {
             val type = window.type
             if (type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val root = runCatching { window.root }.getOrNull() ?: continue
+            // Only the app's own windows. The dump showed the search landing in the notification
+            // shade while Facebook's window sat beside it.
+            if (!isTargetWindow(root)) continue
             val row = findCopyRow(root) ?: continue
             return Match(row, type)
         }
@@ -152,8 +155,15 @@ class ChoufAccessibilityService : AccessibilityService() {
         return windows.map { window ->
             val root = runCatching { window.root }.getOrNull()
             val clickable = root != null && hasClickable(root)
-            typeName(window.type) + ": " + if (clickable) "نقر" else "لا"
+            val name = runCatching { root?.packageName?.toString() }.getOrNull().orEmpty()
+            typeName(window.type) + ": " + (if (name.isBlank()) "؟" else name) + ": " +
+                if (clickable) "نقر" else "لا"
         }
+    }
+
+    private fun isTargetWindow(root: AccessibilityNodeInfo): Boolean {
+        val name = runCatching { root.packageName?.toString() }.getOrNull().orEmpty()
+        return name in TARGETS || name in ShareSheet.SHEET_PACKAGES
     }
 
     private fun hasClickable(root: AccessibilityNodeInfo): Boolean {
@@ -191,6 +201,7 @@ class ChoufAccessibilityService : AccessibilityService() {
         val windows = runCatching { windows }.getOrNull().orEmpty()
         for (window in windows) {
             val root = runCatching { window.root }.getOrNull() ?: continue
+            if (!isTargetWindow(root)) continue
             val queue = ArrayDeque<AccessibilityNodeInfo>()
             queue.add(root)
             while (queue.isNotEmpty() && walked < 400) {
