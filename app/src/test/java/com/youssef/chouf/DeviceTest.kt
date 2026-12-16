@@ -182,19 +182,26 @@ class DeviceTest {
 
     @Test
     fun anOrdinaryCopyDoesNothing() {
-        // The row alone, with nothing that says share sheet around it: no click.
-        assertTrue(!ShareSheet.shouldClick("نسخ", listOf("نسخ"), listOf("android.widget.LinearLayout")))
-        // A share label but no dialog container: still no click.
-        assertTrue(!ShareSheet.shouldClick("نسخ الرابط", listOf("نسخ الرابط", "مشاركة"), listOf("android.widget.FrameLayout")))
-        // All three together: the share sheet.
-        assertTrue(
-            ShareSheet.shouldClick(
-                "نسخ الرابط",
-                listOf("نسخ الرابط", "مشاركة عبر", "إرسال"),
-                listOf("android.widget.LinearLayout", "android.app.Dialog", "android.widget.FrameLayout")
-            )
-        )
-        assertTrue(!ShareLinks.isCopyLabel("نسخ"))
+        // A bare "copy" row scores nothing at all, wherever it is.
+        assertEquals(0, ShareSheet.score("نسخ", null))
+        assertEquals(0, ShareSheet.score("copy", "com.facebook.lite:id/some_row"))
+        assertTrue(!ShareSheet.shouldClick(0, true, true, true))
+        // The exact row, but no share sheet on screen and no share label seen: still nothing.
+        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("نسخ الرابط", null))
+        assertTrue(!ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, false, false, true))
+        // The system sheet, exact row: the one case that clicks.
+        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL, true, false, false))
+        // Inside the app, but a share label was seen and the row is in a dialog: also fine.
+        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_RESOURCE_ID, false, true, true))
+        assertTrue(ShareSheet.isContainer("android.app.Dialog"))
+    }
+
+    @Test
+    fun aStaleClipIsRefused() {
+        assertTrue(Clipboard.isFresh(clipAt = 2_000L, stamp = 1_000L))
+        assertTrue(Clipboard.isFresh(clipAt = 1_000L, stamp = 1_000L))
+        assertTrue(!Clipboard.isFresh(clipAt = 900L, stamp = 1_000L))
+        assertTrue(!Clipboard.isFresh(clipAt = 0L, stamp = 1_000L))
     }
 
     @Test
