@@ -356,7 +356,7 @@ fun YouTubeStylePlayerScreen(
         )
 
         // 2. Tap & Double-Tap Gesture Layer
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
