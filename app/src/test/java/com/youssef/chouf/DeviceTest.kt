@@ -44,9 +44,11 @@ class DeviceTest {
 
     @Test
     fun theDataSavingHostIsDerivedFromTheSameAddress() {
+        // The shape Facebook actually serves: the host starts with "video-", which is the part
+        // the data-saving host replaces.
         assertEquals(
-            "https://z-m-video.xx.fbcdn.net/v/a.mp4?token=1",
-            Device.dataSaving("https://video.xx.fbcdn.net/v/a.mp4?token=1")
+            "https://z-m-video-sea5-1.xx.fbcdn.net/o1/v/a.mp4?token=1",
+            Device.dataSaving("https://video-sea5-1.xx.fbcdn.net/o1/v/a.mp4?token=1")
         )
         // A host Facebook does not serve this way is left alone.
         assertNull(Device.dataSaving("https://cdn.example/v/a.mp4"))
