@@ -74,6 +74,7 @@ private fun HomeScreen(shared: String) {
     var configured by remember { mutableStateOf(Settings.isConfigured(context)) }
     var recent by remember { mutableStateOf(Recent.all(context)) }
     var status by remember { mutableStateOf("") }
+    var loginNeeded by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<Update.Info?>(null) }
     var updateState by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(-1) }
@@ -223,11 +224,34 @@ private fun HomeScreen(shared: String) {
                                 status = ""
                             } else {
                                 status = answer.line()
-                                Play.browser(context, target, reel = true)
+                                loginNeeded = answer.reason == "login"
+                                Play.browser(context, target, reel = Links.classify(target) != LinkKind.PAGE)
                             }
                         }
                     }
                 }
+            }
+            if (loginNeeded) {
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                    Pill("افتح بفيسبوك", filled = false) {
+                        val target = status.trim().takeIf { it.startsWith("http") }.orEmpty()
+                        if (target.isNotEmpty()) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(context, FacebookWebActivity::class.java)
+                                        .putExtra(FacebookWebActivity.EXTRA_URL, target)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "فيسبوك داخل شوف: تسجّل الدخول مرة واحدة، والتشغيل بأدوات فيسبوك نفسها.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (status.isNotEmpty() && !status.startsWith("http")) {
                 Spacer(Modifier.height(8.dp))

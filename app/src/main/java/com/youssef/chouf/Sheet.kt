@@ -45,6 +45,7 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
     var link by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var needsLogin by remember { mutableStateOf(false) }
 
     fun paste() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -81,6 +82,7 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
                 onFinished()
             } else {
                 status = answer.line()
+                needsLogin = answer.reason == "login"
                 // A reel has no address to play, so the page is opened instead of failing.
                 Play.browser(context, target, reel = Links.classify(target) != LinkKind.PAGE)
                 onFinished()
@@ -123,6 +125,24 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
             )
             Pill(if (busy) "…" else "شغّل", enabled = !busy) { play() }
             Pill("لصق", filled = false) { paste() }
+        }
+        if (needsLogin) {
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                Pill("افتح بفيسبوك", filled = false) {
+                    val target = link.trim()
+                    if (target.isNotEmpty()) {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(context, FacebookWebActivity::class.java)
+                                    .putExtra(FacebookWebActivity.EXTRA_URL, target)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        onFinished()
+                    }
+                }
+            }
         }
         if (status.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
