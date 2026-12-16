@@ -84,6 +84,7 @@ class PlayerActivity : ComponentActivity() {
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun PlayerScreen(urls: List<String>, title: String) {
     if (urls.isEmpty()) {
