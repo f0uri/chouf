@@ -3,6 +3,8 @@ package com.youssef.chouf
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,19 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -35,34 +33,29 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The paste sheet: one field, a paste button, and «شغّل».
+ * The paste sheet the bubble opens, drawn to the comp.
  *
- * The clipboard is read only when he taps paste, never on open, and the line under the field
+ * The clipboard is read only when he taps «لصق», never on open, and the line under the buttons
  * always says what happened: which path was taken, or why nothing was.
  */
 @Composable
-fun LinkSheet(
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-    onFinished: () -> Unit = {}
-) {
+fun LinkSheet(onFinished: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var link by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var browserOffer by remember { mutableStateOf<String?>(null) }
+    var needsLogin by remember { mutableStateOf(false) }
 
     fun paste() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+            ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
         if (text.isBlank()) {
             status = "الحافظة فارغة"
         } else {
-            link = text.trim()
+            link = text
             status = ""
-            browserOffer = null
         }
     }
 
@@ -72,79 +65,94 @@ fun LinkSheet(
             status = "الصق رابط فيسبوك"
             return
         }
-        val base = Settings.workerBase(context)
-        if (!Settings.looksUsable(base)) {
+        if (!Settings.isConfigured(context)) {
             status = "لم يُضبط عنوان Worker بعد"
-            browserOffer = target
             return
         }
         busy = true
         status = "جارٍ التجهيز"
-        browserOffer = null
         scope.launch {
-            val answer = withContext(Dispatchers.IO) { Worker.resolve(base, target) }
+            val answer = withContext(Dispatchers.IO) {
+                Worker.resolve(Settings.workerBase(context), target)
+            }
             busy = false
             if (answer.ok && answer.stream.isNotBlank()) {
-                status = if (answer.kind == "page") "فيديو الصفحة" else "جاهز"
+                status = ""
                 Play.player(context, answer.stream, answer.title, target)
                 onFinished()
             } else {
                 status = answer.line()
-                browserOffer = target
+                needsLogin = answer.reason == "login"
+                // A reel has no address to play, so the page is opened instead of failing.
+                Play.browser(context, target, reel = Links.classify(target) != LinkKind.PAGE)
+                onFinished()
             }
         }
     }
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(MaterialTheme.colorScheme.surface)
             .padding(20.dp)
     ) {
-        Text(
-            text = "الصق رابط فيسبوك",
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 17.sp
-        )
+        Text("الصق رابط فيسبوك", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
+        ChoufField(
             value = link,
-            onValueChange = { link = it; status = ""; browserOffer = null },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-            placeholder = { Text("https://www.facebook.com/…", fontSize = 14.sp) }
+            onValueChange = { link = it; status = "" },
+            placeholder = "https://www.facebook.com/…"
         )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { paste() }) { Text("لصق") }
-            Button(
-                onClick = { play() },
-                enabled = !busy,
-                colors = ButtonDefaults.buttonColors(containerColor = Accent)
-            ) { Text(if (busy) "…" else "شغّل") }
-            if (!compact) {
-                TextButton(onClick = onFinished) { Text("إغلاق") }
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "إغلاق",
+                fontSize = 15.sp,
+                color = Tokens.Red,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onFinished
+                    )
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            Pill(if (busy) "…" else "شغّل", enabled = !busy) { play() }
+            Pill("لصق", filled = false) { paste() }
+        }
+        if (needsLogin) {
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                Pill("افتح بفيسبوك", filled = false) {
+                    val target = link.trim()
+                    if (target.isNotEmpty()) {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(context, FacebookWebActivity::class.java)
+                                    .putExtra(FacebookWebActivity.EXTRA_URL, target)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        onFinished()
+                    }
+                }
             }
         }
         if (status.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
-                text = status,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                status,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-        val offer = browserOffer
-        if (offer != null) {
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = {
-                Play.browser(context, offer)
-                onFinished()
-            }) { Text("افتح الصفحة في المتصفح", color = Accent) }
         }
     }
 }

@@ -25,7 +25,7 @@ class PasteActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize().padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    LinkSheet(compact = false, onFinished = { finish() })
+                    LinkSheet(onFinished = { finish() })
                 }
             }
         }
