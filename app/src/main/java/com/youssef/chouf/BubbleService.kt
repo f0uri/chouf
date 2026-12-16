@@ -195,6 +195,8 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         exo.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 Timing.firstFrame()
+                // It played: the line has done its job.
+                Diagnostics.clear()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -237,14 +239,18 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             setViewTreeSavedStateRegistryOwner(this@BubbleService)
             setContent {
                 ChoufTheme {
-                    if (exo == null) {
-                        GlassEmpty(
+                    val note = Diagnostics.line.value
+                    when {
+                        note.isNotEmpty() -> GlassNote(note) {
+                            Diagnostics.clear()
+                            hideGlass()
+                        }
+                        exo == null -> GlassEmpty(
                             serviceOn = AccessibilityState.isEnabled(this@BubbleService),
                             onEnable = { AccessibilityState.openSettings(this@BubbleService) },
                             onClose = { hideGlass() }
                         )
-                    } else {
-                        GlassBar(player = exo, onClose = { hideGlass() })
+                        else -> GlassBar(player = exo, onClose = { hideGlass() })
                     }
                 }
             }

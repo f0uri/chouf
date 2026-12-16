@@ -136,6 +136,30 @@ fun GlassBar(player: ExoPlayer, onClose: () -> Unit) {
 }
 
 /**
+ * One line, where the close button already is.
+ *
+ * It says which step the share attempt reached and stays until he dismisses it.
+ */
+@Composable
+fun GlassNote(note: String, onClose: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xCC000000))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        CircleControlButton(size = 40.dp, onClick = onClose) {
+            Text("✕", color = Color.White, fontSize = 16.sp)
+        }
+        Text(note, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+/**
  * The layer before there is anything to play.
  *
  * One line, and only when it is true: the share-sheet service is off, so no share can reach the
