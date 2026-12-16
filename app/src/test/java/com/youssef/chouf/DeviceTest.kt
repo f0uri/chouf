@@ -204,6 +204,28 @@ class DeviceTest {
     }
 
     @Test
+    fun theDumpSaysWhatTheServiceActuallySaw() {
+        val samples = listOf(
+            Diagnostics.Sample("نسخ الرابط", "com.facebook.lite:id/copy_link"),
+            Diagnostics.Sample("مشاركة على الموجز", null),
+            Diagnostics.Sample("هذا النص طويل جدًا ويجب أن يُقطع", null),
+            Diagnostics.Sample("رابع لا يظهر", null)
+        )
+        val text = Diagnostics.format("com.facebook.lite", 42, samples, clickable = true)
+
+        assertTrue(text.startsWith("com.facebook.lite"))
+        assertTrue(text.contains("عُقد: 42"))
+        // Three samples at most, each cut to twenty characters.
+        assertTrue(text.contains("نسخ الرابط | copy_link"))
+        assertTrue(text.contains("مشاركة على الموجز"))
+        assertTrue(text.contains("هذا النص طويل جدًا و"))
+        assertTrue(!text.contains("هذا النص طويل جدًا ويجب"))
+        assertTrue(!text.contains("رابع لا يظهر"))
+        assertTrue(text.endsWith("قابل للنقر: نعم"))
+        assertTrue(Diagnostics.format("com.facebook.katana", 3, emptyList(), false).endsWith("قابل للنقر: لا"))
+    }
+
+    @Test
     fun aStaleClipIsRefused() {
         assertTrue(Clipboard.isFresh(clipAt = 2_000L, stamp = 1_000L))
         assertTrue(Clipboard.isFresh(clipAt = 1_000L, stamp = 1_000L))
