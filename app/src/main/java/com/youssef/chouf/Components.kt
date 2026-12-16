@@ -94,10 +94,10 @@ fun ChoufField(
 @Composable
 fun Pill(
     text: String,
-    onClick: () -> Unit,
     filled: Boolean = true,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(24.dp)
     Box(
@@ -127,7 +127,7 @@ fun Pill(
 
 /** The full-width red button, 58 dp tall. */
 @Composable
-fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun BigButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier = modifier
             .fillMaxWidth()
