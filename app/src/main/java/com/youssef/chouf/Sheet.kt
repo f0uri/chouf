@@ -65,16 +65,10 @@ fun LinkSheet(onFinished: () -> Unit = {}) {
             status = "الصق رابط فيسبوك"
             return
         }
-        if (!Settings.isConfigured(context)) {
-            status = "لم يُضبط عنوان Worker بعد"
-            return
-        }
         busy = true
         status = "جارٍ التجهيز"
         scope.launch {
-            val answer = withContext(Dispatchers.IO) {
-                Worker.resolve(Settings.workerBase(context), target)
-            }
+            val answer = withContext(Dispatchers.IO) { Resolve.link(context, target) }
             busy = false
             if (answer.ok && answer.stream.isNotBlank()) {
                 status = ""

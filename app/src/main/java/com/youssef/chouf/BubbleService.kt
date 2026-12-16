@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
 
@@ -127,9 +128,12 @@ class BubbleService : Service() {
             setTextColor(Color.WHITE)
             textSize = 15f
             gravity = Gravity.CENTER
+            // The comp's red, taken from the token sheet and with no tint left on the view that
+            // could recolour it.
+            backgroundTintList = null
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xFFFA2D48.toInt())
+                setColor(Tokens.Red.toArgb())
             }
             setOnTouchListener(DragListener())
         }
