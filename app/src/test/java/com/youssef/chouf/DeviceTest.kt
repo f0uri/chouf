@@ -161,6 +161,17 @@ class DeviceTest {
     }
 
     @Test
+    fun theOneRetryGoesBackToTheAddressThePageGave() {
+        val original = "https://video-sea5-1.xx.fbcdn.net/o1/v/a.mp4"
+        val twin = "https://z-m-video-sea5-1.xx.fbcdn.net/o1/v/a.mp4"
+
+        assertEquals(original, Media.retryTarget(twin, original))
+        // Already on the original, or nothing to go back to: no second try.
+        assertNull(Media.retryTarget(original, original))
+        assertNull(Media.retryTarget(twin, ""))
+    }
+
+    @Test
     fun theUserAgentIsTheOneFacebookAnswers() {
         assertTrue(Ua.FB.contains("[FBAN/EMA;FBLC/ar_AR;FB_WAB/368.0.0.5.95]"))
         assertTrue(Ua.FB.contains("Chrome/88.0.4324.93"))

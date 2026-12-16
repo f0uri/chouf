@@ -35,16 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.dash.DashMediaSource
-import androidx.media3.exoplayer.hls.HlsMediaSource
-import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CoroutineScope
@@ -122,17 +115,9 @@ private fun PlayerScreen(urls: List<String>, title: String) {
     var dragging by remember { mutableStateOf(false) }
     var drawn by remember { mutableStateOf(false) }
 
-    // A start-up buffer measured in a fraction of a second, not in the default two and a half.
-    val loadControl = remember {
-        DefaultLoadControl.Builder()
-            .setBufferDurationsMs(1_000, 15_000, 500, 1_000)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
-    }
-
     val player = remember {
-        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply {
-            setMediaSource(source(context, urls[0]))
+        ExoPlayer.Builder(context).setLoadControl(Media.loadControl()).build().apply {
+            setMediaSource(Media.source(urls[0]))
             prepare()
             playWhenReady = true
         }
@@ -147,7 +132,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
         if (!drawn && index + 1 < urls.size) {
             index += 1
             saving = false
-            player.setMediaSource(source(context, urls[index]))
+            player.setMediaSource(Media.source(urls[index]))
             player.prepare()
             player.play()
         }
@@ -169,7 +154,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
                 if (index + 1 < urls.size) {
                     index += 1
                     saving = false
-                    player.setMediaSource(source(context, urls[index]))
+                    player.setMediaSource(Media.source(urls[index]))
                     player.prepare()
                     player.play()
                 }
@@ -445,38 +430,11 @@ private fun twinSwap(
         val elapsed = System.currentTimeMillis() - started
         Timing.twin(answered, elapsed)
         if (answered && player.currentPosition <= 0) {
-            player.setMediaSource(source(context, twin))
+            player.setMediaSource(Media.source(twin))
             player.prepare()
             player.play()
             onSwap()
         }
-    }
-}
-
-/**
- * One address as a media source.
- *
- * The user agent is the contract's, because the same client that read the page out of Facebook is
- * the one that asks for the file. The Referer is added only for Facebook's own media hosts.
- *
- * A playlist address goes to the HLS source, which is what a Facebook live stream is; a manifest
- * goes to DASH; everything else is read as a progressive file.
- */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private fun source(context: android.content.Context, url: String): MediaSource {
-    val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
-    val facebookHost = host.endsWith("fbcdn.net") || host.endsWith("fbsbx.com")
-    val http = OkHttpDataSource.Factory(Http.media)
-        .setUserAgent(Ua.FB)
-        .setDefaultRequestProperties(
-            if (facebookHost) mapOf("Referer" to Ua.REFERER) else emptyMap()
-        )
-    val address = url.lowercase()
-    val item = MediaItem.fromUri(url)
-    return when {
-        address.contains(".m3u8") -> HlsMediaSource.Factory(http).createMediaSource(item)
-        address.contains(".mpd") -> DashMediaSource.Factory(http).createMediaSource(item)
-        else -> ProgressiveMediaSource.Factory(http).createMediaSource(item)
     }
 }
 
@@ -498,12 +456,3 @@ private fun nextSpeed(current: Float): Float {
     return steps[(index + 1) % steps.size]
 }
 
-private fun formatSpeed(speed: Float): String =
-    if (speed == speed.toInt().toFloat()) speed.toInt().toString() + "×" else speed.toString() + "×"
-
-private fun formatTime(millis: Long): String {
-    val total = (millis / 1000).coerceAtLeast(0)
-    val minutes = total / 60
-    val seconds = total % 60
-    return String.format("%02d:%02d", minutes, seconds)
-}
