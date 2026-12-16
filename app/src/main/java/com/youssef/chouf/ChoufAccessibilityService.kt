@@ -69,8 +69,9 @@ class ChoufAccessibilityService : AccessibilityService() {
         if (System.currentTimeMillis() - lastClickAt < CLICK_COOLDOWN_MS) return
         val row = findCopyRow(root)
         if (row == null) {
-            // He shared something and we got this far: say which step did not answer.
-            if (heading || shareLabel || sheetOnScreen) Diagnostics.set(Diagnostics.NO_COPY)
+            // He shared something and we got this far: show what the tree actually holds,
+            // so the next report is evidence instead of another guess.
+            if (heading || shareLabel || sheetOnScreen) Diagnostics.setDump(inspect(root))
             else Diagnostics.set(Diagnostics.NO_SHEET)
             return
         }
@@ -79,7 +80,7 @@ class ChoufAccessibilityService : AccessibilityService() {
             row.viewIdResourceName
         )
         if (!ShareSheet.shouldClick(score)) {
-            Diagnostics.set(Diagnostics.NO_COPY)
+            Diagnostics.setDump(inspect(root))
             return
         }
         // The label sits in a text view; the thing that takes a tap is the row around it.
@@ -121,6 +122,31 @@ class ChoufAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    /**
+     * A short dump of the tree: how many nodes were walked, the first three labels with their
+     * resource ids, and whether anything at all can be clicked.
+     */
+    private fun inspect(root: AccessibilityNodeInfo): String {
+        val samples = ArrayList<Diagnostics.Sample>()
+        var walked = 0
+        var clickable = false
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty() && walked < 400) {
+            val node = queue.removeFirst()
+            walked++
+            if (node.isClickable) clickable = true
+            val label = node.text?.toString() ?: node.contentDescription?.toString()
+            if (!label.isNullOrBlank() && samples.size < 3) {
+                samples.add(Diagnostics.Sample(label.trim(), node.viewIdResourceName))
+            }
+            for (index in 0 until node.childCount) {
+                node.getChild(index)?.let { queue.add(it) }
+            }
+        }
+        return Diagnostics.format(walked, samples, clickable)
     }
 
     /** Every label in the window, so the share label beside the copy row can be found. */

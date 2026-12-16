@@ -21,11 +21,40 @@ object Diagnostics {
     /** Read by the layer's bar, so a new line replaces the old one as it happens. */
     val line = mutableStateOf("")
 
+    /** What the service actually received, when the row it wants is not in the tree. */
+    val dump = mutableStateOf("")
+
+    data class Sample(val text: String, val id: String?)
+
     fun set(text: String) {
         line.value = text
+        dump.value = ""
+    }
+
+    fun setDump(text: String) {
+        dump.value = text
+        line.value = ""
     }
 
     fun clear() {
         line.value = ""
+        dump.value = ""
+    }
+
+    /**
+     * The short dump: how many nodes were walked, the first three labels with their ids, and
+     * whether anything at all can be clicked. Three samples is enough to tell a custom-drawn sheet
+     * from one whose text we simply failed to match.
+     */
+    fun format(count: Int, samples: List<Sample>, clickable: Boolean): String {
+        val out = StringBuilder()
+        out.append("عُقد: ").append(count)
+        for (sample in samples.take(3)) {
+            out.append('\n').append(sample.text.take(20))
+            val id = sample.id?.substringAfterLast('/')?.take(20)
+            if (!id.isNullOrBlank()) out.append(" | ").append(id)
+        }
+        out.append('\n').append(if (clickable) "قابل للنقر: نعم" else "قابل للنقر: لا")
+        return out.toString()
     }
 }

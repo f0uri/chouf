@@ -240,7 +240,12 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             setContent {
                 ChoufTheme {
                     val note = Diagnostics.line.value
+                    val dump = Diagnostics.dump.value
                     when {
+                        dump.isNotEmpty() -> GlassNote(dump, small = true) {
+                            Diagnostics.clear()
+                            hideGlass()
+                        }
                         note.isNotEmpty() -> GlassNote(note) {
                             Diagnostics.clear()
                             hideGlass()

@@ -141,7 +141,7 @@ fun GlassBar(player: ExoPlayer, onClose: () -> Unit) {
  * It says which step the share attempt reached and stays until he dismisses it.
  */
 @Composable
-fun GlassNote(note: String, onClose: () -> Unit) {
+fun GlassNote(note: String, onClose: () -> Unit, small: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -155,7 +155,12 @@ fun GlassNote(note: String, onClose: () -> Unit) {
         CircleControlButton(size = 40.dp, onClick = onClose) {
             Text("✕", color = Color.White, fontSize = 16.sp)
         }
-        Text(note, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(
+            note,
+            color = Color.White,
+            fontSize = if (small) 11.sp else 13.sp,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
