@@ -179,7 +179,8 @@ object Device {
         val normal = normalizeHtml(html)
         for (pattern in OG_IMAGE) {
             val match = pattern.find(normal) ?: continue
-            val value = unescape(match.groupValues[1])
+            // A picture address is written in HTML, not in JSON, so its ampersand is an entity.
+            val value = unescape(match.groupValues[1]).replace("&amp;", "&")
             if (value.startsWith("http")) return value
         }
         return null
