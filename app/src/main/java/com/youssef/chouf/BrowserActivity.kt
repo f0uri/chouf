@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -58,7 +60,7 @@ class BrowserActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val link = intent.getStringExtra(EXTRA_URL).orEmpty()
         val embed = intent.getBooleanExtra(EXTRA_EMBED, false)
-        val target = if (embed) embedUrl(link) else link
+        val target = Device.normalize(if (embed) embedUrl(link) else link)
         setContent {
             ChoufTheme {
                 var message by remember { mutableStateOf("جارٍ تحميل الصفحة") }
@@ -104,8 +106,38 @@ class BrowserActivity : ComponentActivity() {
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.mediaPlaybackRequiresUserGesture = false
+                                // A browser view's own user agent is what gets an in-app view
+                                // treated as one; the app asks as the phone's browser instead.
+                                settings.userAgentString = BrowserUa.VALUE
                                 webChromeClient = WebChromeClient()
-                                webViewClient = WebViewClient()
+                                webViewClient = object : WebViewClient() {
+                                    private var rewritten = 0
+
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView,
+                                        request: WebResourceRequest
+                                    ): Boolean {
+                                        val url = request.url.toString()
+                                        val fixed = Device.normalize(url)
+                                        if (fixed == url) return false
+                                        // web.facebook.com is not on his plan, so it is followed
+                                        // as www instead - once or twice, never in a loop.
+                                        if (rewritten >= 2) return true
+                                        rewritten++
+                                        view.loadUrl(fixed)
+                                        return true
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView,
+                                        request: WebResourceRequest,
+                                        error: WebResourceError
+                                    ) {
+                                        if (request.isForMainFrame) {
+                                            message = "تعذّر الوصول إلى فيسبوك من هذه الشبكة"
+                                        }
+                                    }
+                                }
                                 loadUrl(target)
                                 web.value = this
                             }

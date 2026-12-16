@@ -53,10 +53,49 @@ class DeviceTest {
     }
 
     @Test
+    fun theHostHisPlanResetsIsRewrittenOntoTheOneItCarries() {
+        // Facebook sends a browser view on to web.facebook.com, which his plan cuts.
+        assertEquals(
+            "https://www.facebook.com/plugins/video.php?href=abc&show_text=false",
+            Device.normalize("https://web.facebook.com/plugins/video.php?href=abc&show_text=false")
+        )
+        assertEquals(
+            "https://m.facebook.com/reel/123/",
+            Device.normalize("https://mbasic.facebook.com/reel/123/")
+        )
+        // An address already on a host his plan carries is left exactly as it is.
+        assertEquals(
+            "https://www.facebook.com/watch/?v=9",
+            Device.normalize("https://www.facebook.com/watch/?v=9")
+        )
+        // And one that is not Facebook at all is not touched.
+        assertEquals("https://example.com/a?b=1", Device.normalize("https://example.com/a?b=1"))
+    }
+
+    @Test
+    fun theLighterFreeHostKeepsTheSamePath() {
+        assertEquals(
+            "https://m.facebook.com/watch/?v=9",
+            Device.lighter("https://www.facebook.com/watch/?v=9")
+        )
+        // Already there, or not a Facebook address: nothing to try.
+        assertNull(Device.lighter("https://m.facebook.com/watch/?v=9"))
+        assertNull(Device.lighter("https://example.com/watch/?v=9"))
+    }
+
+    @Test
     fun theEmbedAddressCarriesTheLinkEncoded() {
         val embed = Device.embed("https://www.facebook.com/share/v/18u9rEiAdR/")
 
         assertTrue(embed.startsWith("https://www.facebook.com/plugins/video.php?href=https%3A%2F%2F"))
         assertTrue(embed.contains("autoplay=1"))
+    }
+
+    @Test
+    fun theEmbedIsNeverAskedOnAHostThePlanResets() {
+        val embed = Device.embed("https://web.facebook.com/reel/123/")
+
+        assertTrue(embed.startsWith("https://www.facebook.com/plugins/video.php?href="))
+        assertTrue(embed.contains("https%3A%2F%2Fwww.facebook.com%2Freel%2F123%2F"))
     }
 }
