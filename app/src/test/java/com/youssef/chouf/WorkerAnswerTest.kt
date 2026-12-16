@@ -37,7 +37,9 @@ class WorkerAnswerTest {
         val answer = Worker.parse("<html>not json</html>")
 
         assertFalse(answer.ok)
-        assertEquals("تعذّر تجهيز هذا الرابط", answer.line())
+        // The app calls an unreadable body what it is: a link it could not resolve, not a
+        // success and not a crash.
+        assertEquals("لم نجد فيديو في هذا الرابط", answer.line())
     }
 
     @Test

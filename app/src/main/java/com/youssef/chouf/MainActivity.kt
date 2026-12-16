@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,14 +24,17 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -146,6 +150,35 @@ private fun HomeScreen(shared: String) {
         Spacer(Modifier.height(16.dp))
 
         LinkSheet(modifier = Modifier.fillMaxWidth(), compact = true)
+
+        val recent = remember { mutableStateOf(Recent.all(context)) }
+        if (recent.value.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Section {
+                Text("آخر ما شغّلت", fontSize = 17.sp)
+                Spacer(Modifier.height(6.dp))
+                recent.value.forEach { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title.take(48),
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(item.link.take(48), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(onClick = {
+                            Recent.remove(context, item.link)
+                            recent.value = Recent.all(context)
+                        }) { Text("حذف", color = Accent, fontSize = 13.sp) }
+                    }
+                }
+            }
+        }
 
         if (shared.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
