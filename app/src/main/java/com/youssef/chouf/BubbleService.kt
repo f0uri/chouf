@@ -43,6 +43,7 @@ import kotlin.math.abs
  * quiet notification that also carries the way to hide it. The bubble is a plain view added to
  * the window manager over other apps, dragged with the finger, and a tap opens the paste sheet.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     companion object {
