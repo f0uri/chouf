@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">شوف</string>
+    <string name="bubble_channel">الفقاعة</string>
+    <string name="bubble_title">شوف يعمل</string>
+    <string name="bubble_hide">إخفاء الفقاعة</string>
+</resources>

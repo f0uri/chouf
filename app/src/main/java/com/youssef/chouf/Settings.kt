@@ -1,0 +1,43 @@
+package com.youssef.chouf
+
+import android.content.Context
+
+/**
+ * Where the Worker lives.
+ *
+ * It is a setting, not a constant: he deploys the Worker himself and pastes its address here.
+ * Until it is set the app says so instead of failing at the first link.
+ */
+object Settings {
+
+    private const val PREFS = "chouf"
+    private const val KEY_BASE = "worker_base"
+
+    fun workerBase(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_BASE, "").orEmpty()
+
+    fun setWorkerBase(context: Context, value: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_BASE, normalise(value))
+            .apply()
+    }
+
+    /** Trimmed, with a scheme and without a trailing slash. */
+    fun normalise(value: String): String {
+        var text = value.trim()
+        if (text.isEmpty()) return ""
+        if (!text.startsWith("http://") && !text.startsWith("https://")) text = "https://" + text
+        return text.trimEnd('/')
+    }
+
+    /** True when what he pasted can be called at all. */
+    fun looksUsable(value: String): Boolean {
+        val text = normalise(value)
+        if (text.isEmpty()) return false
+        val rest = text.removePrefix("https://").removePrefix("http://")
+        return rest.contains('.') && !rest.startsWith(".") && !rest.contains(' ')
+    }
+
+    fun isConfigured(context: Context): Boolean = looksUsable(workerBase(context))
+}
