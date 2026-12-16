@@ -15,7 +15,6 @@ object ShareLinks {
     private val COPY_LABELS = listOf(
         "نسخ الرابط",
         "نسخ رابط",
-        "نسخ",
         "copy link",
         "copier le lien"
     )
