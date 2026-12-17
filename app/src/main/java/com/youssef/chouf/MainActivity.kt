@@ -4,6 +4,17 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -82,7 +93,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 internal fun ChoufApp(shared: String = "") {
     var tab by remember { mutableStateOf(0) }
-    val page = MaterialTheme.colorScheme.background
+    val home = homePalette()
+    val page = home.ground
     Box(modifier = Modifier.fillMaxSize().background(page)) {
         // The content is what the bar samples. It is drawn into a layer, and the bar floats over
         // it: the content never gets the effect itself, which is the rule the comps and the skill
@@ -126,38 +138,65 @@ internal fun TabBar(
     backdrop: com.kyant.backdrop.Backdrop,
     modifier: Modifier = Modifier
 ) {
+    val p = homePalette()
     val labels = listOf("الرئيسية", "ريلز", "آخر ما شفت")
-    val shape = RoundedCornerShape(28.dp)
+    val icons = listOf("home", "reel", "clock")
+    val shape = CircleShape
     val effects = Glass.EffectsEnabled.current
-    val tint = if (effects) Glass.tint() else Glass.solidTint()
-    Row(
+    val fill = if (effects) Glass.tint() else Glass.solidTint()
+    val pill = Glass.selectedPill()
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp)
-            .glassSurface(backdrop = backdrop, shape = shape, effects = effects) { drawRect(tint) }
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 14.dp)
+            .height(64.dp)
+            .glassSurface(backdrop = backdrop, shape = shape, effects = effects) { drawRect(fill) }
+            .padding(4.dp)
+            .selectableGroup()
     ) {
-        labels.forEachIndexed { index, label ->
-            val chosen = index == selected
-            val tint = if (chosen) Tokens.Red else MaterialTheme.colorScheme.onSurfaceVariant
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(if (chosen) Glass.selectedPill() else Color.Transparent)
-                    .testTag("tab_" + index)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelect(index) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                TabIcon(index = index, tint = tint)
-                Text(text = label, fontSize = 12.sp, color = tint)
+        val width = maxWidth / 3
+        val pos = animateFloatAsState(
+            selected.toFloat(),
+            tween(360, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)),
+            label = "tab"
+        ).value
+        Box(
+            Modifier
+                .offset(x = width * pos)
+                .width(width)
+                .fillMaxHeight()
+                .background(pill, CircleShape)
+        )
+        Row(Modifier.fillMaxSize()) {
+            labels.forEachIndexed { index, label ->
+                val chosen = index == selected
+                val ink = if (chosen) Tokens.Red else p.secondary
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .testTag("tab_" + index)
+                        .selectable(
+                            selected = chosen,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Tab
+                        ) { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Glyph(if (index == 0 && chosen) "homefill" else icons[index], ink, 21)
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        color = ink,
+                        fontFamily = PlexArabic,
+                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.SemiBold
+                    )
+                }
             }
         }
     }
