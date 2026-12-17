@@ -594,3 +594,79 @@ internal fun RecentCard(
         }
     }
 }
+
+/** آخر ما شفت: the same panel and the same ground as the home, with the whole screen to itself. */
+@Composable
+internal fun RecentScreen() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val p = homePalette()
+    var recent by remember { mutableStateOf(Recent.all(context)) }
+    var note by remember { mutableStateOf("") }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) recent = Recent.all(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.ground)
+            .verticalScroll(rememberScrollState())
+    ) {
+        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+        Spacer(Modifier.height(34.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Txt("آخر ما شفت", 40, p.ink, FontWeight.Bold, modifier = Modifier.weight(1f), tracking = (-0.8).sp)
+        }
+        Spacer(Modifier.height(22.dp))
+        if (recent.isEmpty()) {
+            Column(
+                Modifier
+                    .padding(horizontal = 22.dp)
+                    .fillMaxWidth()
+                    .softPanel(p.surface, RoundedCornerShape(22.dp), p.hair)
+                    .padding(20.dp)
+            ) {
+                Txt("لا يوجد شيء بعد", 15, p.secondary)
+            }
+        } else {
+            RecentCard(
+                recent,
+                onPlay = { link ->
+                    scope.launch {
+                        note = "جارٍ التجهيز"
+                        val answer = runCatching {
+                            withContext(Dispatchers.IO) { Resolve.link(context, link) }
+                        }.getOrNull()
+                        note = ""
+                        if (answer != null && answer.ok && answer.stream.isNotBlank()) {
+                            Play.player(context, answer.stream, answer.title, link, answer.alt)
+                        } else {
+                            note = "تعذّر تشغيل هذا الرابط"
+                        }
+                    }
+                },
+                onDelete = {
+                    Recent.remove(context, it)
+                    recent = Recent.all(context)
+                },
+                palette = p
+            )
+        }
+        if (note.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Txt(note, 13, p.secondary, modifier = Modifier.padding(horizontal = 28.dp))
+        }
+        Spacer(Modifier.height(120.dp + bottom))
+    }
+}

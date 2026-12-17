@@ -44,10 +44,12 @@ object Glass {
     @Composable
     fun tint(): Color = if (isSystemInDarkTheme()) Color(0x521E1E22) else Color(0x47FFFFFF)
 
-    /** The accent's low alpha, for the chosen tab's pill. */
+    /**
+     * The chosen tab's pill: the study's neutral grey, with the label and the mark carrying the
+     * accent. A tinted pill was the louder read and the wrong one.
+     */
     @Composable
-    fun selectedPill(): Color =
-        if (isSystemInDarkTheme()) Tokens.Red.copy(alpha = 0.24f) else Tokens.Red.copy(alpha = 0.16f)
+    fun selectedPill(): Color = if (isSystemInDarkTheme()) Color(0xFF41434B) else Color(0xFFE2E8F1)
 }
 
 /**
