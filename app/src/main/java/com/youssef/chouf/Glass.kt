@@ -2,7 +2,10 @@ package com.youssef.chouf
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -24,6 +27,19 @@ import com.kyant.backdrop.effects.vibrancy
  */
 object Glass {
 
+    /**
+     * Whether the backdrop effects run at all.
+     *
+     * Off is a real state, not a test trick: the blur needs Android 12 and the lens Android 13, and
+     * the JVM renderer the screenshots use cannot compile the lens shader either. With it off the
+     * surface is a solid fill - legible, honest, and what an older phone shows.
+     */
+    val EffectsEnabled = androidx.compose.runtime.staticCompositionLocalOf { true }
+
+    /** The fill used when the effects are off: opaque enough to read without any blur. */
+    @Composable
+    fun solidTint(): Color = if (isSystemInDarkTheme()) Color(0xF21C1C1E) else Color(0xF2FFFFFF)
+
     /** The tint a bar carries over the content behind it. */
     @Composable
     fun tint(): Color = if (isSystemInDarkTheme()) Color(0x521E1E22) else Color(0x47FFFFFF)
@@ -41,17 +57,25 @@ object Glass {
 fun Modifier.glassSurface(
     backdrop: com.kyant.backdrop.Backdrop,
     shape: Shape,
+    effects: Boolean = true,
     blurRadius: Dp = 20.dp,
     lensRadius: Dp = 12.dp,
     lensDepth: Dp = 24.dp,
     surface: DrawScope.() -> Unit
-): Modifier = drawBackdrop(
-    backdrop = backdrop,
-    shape = { shape },
-    effects = {
-        vibrancy()
-        blur(blurRadius.toPx())
-        lens(lensRadius.toPx(), lensDepth.toPx())
-    },
-    onDrawSurface = surface
-)
+): Modifier = if (effects) {
+    drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            vibrancy()
+            blur(blurRadius.toPx())
+            lens(lensRadius.toPx(), lensDepth.toPx())
+        },
+        onDrawSurface = surface
+    )
+} else {
+    // No sampling, no blur, no lens: the fill alone, which is the tier the older devices get.
+    this
+        .then(Modifier.clip(shape))
+        .then(Modifier.drawBehind(surface))
+}

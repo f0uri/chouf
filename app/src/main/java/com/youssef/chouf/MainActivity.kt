@@ -128,13 +128,14 @@ internal fun TabBar(
 ) {
     val labels = listOf("الرئيسية", "ريلز", "آخر ما شفت")
     val shape = RoundedCornerShape(28.dp)
-    val tint = Glass.tint()
+    val effects = Glass.EffectsEnabled.current
+    val tint = if (effects) Glass.tint() else Glass.solidTint()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 10.dp)
-            .glassSurface(backdrop = backdrop, shape = shape) { drawRect(tint) }
+            .glassSurface(backdrop = backdrop, shape = shape, effects = effects) { drawRect(tint) }
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {

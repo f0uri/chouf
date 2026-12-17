@@ -402,8 +402,9 @@ private fun ReelControls(
             .glassSurface(
                 backdrop = backdrop,
                 shape = RoundedCornerShape(24.dp),
+                effects = Glass.EffectsEnabled.current,
                 blurRadius = 18.dp
-            ) { drawRect(Color(0x520B0B0B)) }
+            ) { drawRect(if (Glass.EffectsEnabled.current) Color(0x520B0B0B) else Color(0xF20B0B0B)) }
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         androidx.compose.foundation.Canvas(

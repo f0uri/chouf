@@ -35,7 +35,12 @@ class ScreenshotTest {
     @Composable
     private fun Frame(content: @Composable () -> Unit) {
         ChoufTheme {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            // The JVM renderer cannot compile the lens shader, and a device below Android 13
+            // cannot run it either: both get the fill-only tier, which is what these images show.
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                Glass.EffectsEnabled provides false
+            ) {
                 content()
             }
         }
