@@ -33,6 +33,19 @@ object Update {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * The APK download gets an absolute ceiling on top of the read timeout.
+     *
+     * A socket that goes silent is already cut after 20 s; what nothing cut before this was a
+     * connection that keeps trickling - the row sitting at 47% for an hour. The APK is about
+     * 12 MB, so 10 minutes still allows a sustained 21 KB/s and ends a trickle instead of leaving
+     * it pending. It is derived from [client] so the connection pool and the read timeout carry
+     * over; only this call uses it.
+     */
+    private val downloadClient: OkHttpClient = client.newBuilder()
+        .callTimeout(10, TimeUnit.MINUTES)
+        .build()
+
     /** The newest published release, or null when it cannot be read. */
     fun latest(): Info? = try {
         val request = Request.Builder()
@@ -74,7 +87,7 @@ object Update {
     /** Downloads the APK into the cache, reporting whole percent as it goes. */
     fun download(context: Context, url: String, onProgress: (Int) -> Unit): File? = try {
         val request = Request.Builder().url(url).build()
-        client.newCall(request).execute().use { response ->
+        downloadClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             val body = response.body ?: return null
             val total = body.contentLength()
