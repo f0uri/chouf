@@ -1,7 +1,6 @@
 package com.youssef.chouf
 
 import android.content.Context
-import android.graphics.PointF
 
 /**
  * The one point he taught us, per app.
@@ -18,6 +17,9 @@ object CopyPoint {
 
     data class Spot(val x: Float, val y: Float)
 
+    /** A point in pixels on this screen. Plain numbers, so the maths is testable off a device. */
+    data class Px(val x: Float, val y: Float)
+
     fun key(packageName: String): String = "point_" + packageName
 
     fun normalize(x: Float, y: Float, width: Int, height: Int): Spot? {
@@ -26,8 +28,8 @@ object CopyPoint {
         return Spot((x / width).coerceIn(0f, 1f), (y / height).coerceIn(0f, 1f))
     }
 
-    fun denormalize(spot: Spot, width: Int, height: Int): PointF =
-        PointF(spot.x * width, spot.y * height)
+    fun denormalize(spot: Spot, width: Int, height: Int): Px =
+        Px(spot.x * width, spot.y * height)
 
     fun save(context: Context, packageName: String, spot: Spot) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
