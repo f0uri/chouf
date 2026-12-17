@@ -202,7 +202,7 @@ internal fun HomeScreen(shared: String = "") {
                     busy = false
                     if (answer.ok && answer.stream.isNotBlank()) {
                         note = ""
-                        Play.player(context, answer.stream, answer.title, target, answer.alt)
+                        Play.player(context, answer.stream, answer.title, target, answer.alt, answer.image)
                         recent = Recent.all(context)
                     } else {
                         note = answer.line()

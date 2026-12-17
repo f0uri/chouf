@@ -15,7 +15,7 @@ object Ua {
     const val FB =
         "Mozilla/5.0 (Linux; Android 10; wv) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Version/4.0 Chrome/88.0.4324.93 Mobile Safari/537.36 " +
-            "[FBAN/EMA;FBLC/ar_AR;FB_WAB/368.0.0.5.95]"
+            "[FBAN/EMA;FBLC=ar_AR;FB_WAB/368.0.0.5.95]"
 
     const val DESKTOP =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +

@@ -65,6 +65,7 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_URLS = "urls"
         const val EXTRA_TITLE = "title"
         const val EXTRA_LINK = "link"
+        const val EXTRA_HIGH = "high"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +73,7 @@ class PlayerActivity : ComponentActivity() {
         val urls = intent.getStringArrayListExtra(EXTRA_URLS).orEmpty().filter { it.isNotBlank() }
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val link = intent.getStringExtra(EXTRA_LINK).orEmpty()
+        val high = intent.getStringExtra(EXTRA_HIGH).orEmpty()
         // The list is written off the main thread: the player must not wait for a file.
         if (link.isNotEmpty()) {
             val entry = RecentItem(link = link, title = title.ifBlank { link }, at = System.currentTimeMillis())
@@ -79,7 +81,7 @@ class PlayerActivity : ComponentActivity() {
         }
         setContent {
             ChoufTheme {
-                PlayerScreen(urls, title)
+                PlayerScreen(urls, title, high)
             }
         }
     }
@@ -87,7 +89,7 @@ class PlayerActivity : ComponentActivity() {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PlayerScreen(urls: List<String>, title: String) {
+private fun PlayerScreen(urls: List<String>, title: String, high: String = "") {
     if (urls.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             Text("لا يوجد عنوان للتشغيل", color = Color.White, fontSize = 15.sp)
@@ -106,6 +108,7 @@ private fun PlayerScreen(urls: List<String>, title: String) {
     var drawn by remember { mutableStateOf(false) }
     // The player says what went wrong instead of showing a black rectangle and nothing else.
     var failure by remember { mutableStateOf("") }
+    var onHigh by remember { mutableStateOf(false) }
 
     val player = remember {
         ExoPlayer.Builder(context).setLoadControl(Media.loadControl()).build().apply {
@@ -215,6 +218,33 @@ private fun PlayerScreen(urls: List<String>, title: String) {
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1C1C1E))) {
+        // The standard address plays first; the high one is offered once it does, and swapping
+        // keeps the place in the video instead of starting it again.
+        if (high.isNotBlank() && !onHigh && failure.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 56.dp, end = 20.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0x66000000))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        val at = player.currentPosition
+                        onHigh = true
+                        index = 0
+                        player.setMediaSource(Media.source(high))
+                        player.prepare()
+                        player.seekTo(at)
+                        player.play()
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text("HD", color = Color.White, fontSize = 14.sp)
+            }
+        }
+
         if (failure.isNotEmpty()) {
             PlayerFailure(
                 message = failure,

@@ -27,7 +27,10 @@ object Resolve {
         val window = runCatching { Reels.fetch(id) }.getOrDefault(emptyList())
         Diag.step("قراءة الصفحة")
         val reel = window.firstOrNull { it.id == id } ?: window.firstOrNull() ?: return null
-        val stream = reel.hd.ifBlank { reel.sd }
+        // The standard address first, on the host some Moroccan carriers zero-rate: the first frame
+        // arrives with the first bytes. The high address is kept and offered once it plays.
+        val standard = reel.sd.ifBlank { reel.hd }
+        val stream = Device.dataSaving(standard) ?: standard
         if (stream.isBlank()) return null
         Diag.step("استخراج العنوان")
         Diag.url = stream
@@ -47,7 +50,17 @@ object Resolve {
             }
         }
         Diag.step("أول بايت")
-        return WorkerAnswer(ok = true, stream = stream, alt = reel.sd, kind = "reel", title = "ريلز")
+        // alt is the address the player falls to if the first fails; the high one travels beside
+        // it so the screen can offer it once something is playing.
+        val fallback = listOf(standard, reel.hd).firstOrNull { it.isNotBlank() && it != stream }.orEmpty()
+        return WorkerAnswer(
+            ok = true,
+            stream = stream,
+            alt = fallback,
+            kind = "reel",
+            title = "ريلز",
+            image = reel.hd
+        )
     }
 
     fun link(context: Context, link: String): WorkerAnswer {
