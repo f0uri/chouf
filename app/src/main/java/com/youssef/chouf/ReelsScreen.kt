@@ -114,7 +114,10 @@ fun ReelsScreen(seeded: List<String>? = null) {
     LaunchedEffect(pager.currentPage, ids.size) {
         ids.getOrNull(pager.currentPage)?.let { load(it) }
         if (queue.needsMore(pager.currentPage)) {
-            if (queue.append(ReelPool.take(context, 30)) > 0) ids = queue.ids()
+            // A seeded screen keeps exactly what it was given; only the live feed refills itself.
+            // Without this guard an empty seed list silently refilled from the pool, which is how
+            // the screenshot of this screen came out as a spinner instead of its empty state.
+            if (seeded == null && queue.append(ReelPool.take(context, 30)) > 0) ids = queue.ids()
             ids.getOrNull(pager.currentPage + 1)?.let { load(it) }
         }
     }

@@ -343,7 +343,7 @@ internal fun HomeScreen(shared: String = "") {
             })
         }
 
-        SectionLabel("تحديث التطبيق")
+        Spacer(Modifier.height(18.dp))
         ChoufCard {
             val found = update
             Row(
