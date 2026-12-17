@@ -39,6 +39,15 @@ jobs:
       - name: Run unit tests (no network, no device)
         run: ./gradlew testDebugUnitTest --stacktrace
 
+      # The screenshots are the report: without this they stay on the runner.
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: app/build/screenshots/**
+          if-no-files-found: warn
+
       # Lint is a hard gate, and its report is printed on failure because the HTML report on the
       # runner is not uploaded anywhere.
       - name: Lint
