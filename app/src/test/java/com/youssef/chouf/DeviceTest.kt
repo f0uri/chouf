@@ -262,6 +262,71 @@ class DeviceTest {
     }
 
     @Test
+    fun aReelPageIsReadAsADesktopBrowserReadsIt() {
+        val html = """
+            {"video_id":"1831154631431993",
+             "browser_native_sd_url":"https:\/\/video-dfw5-1.xx.fbcdn.net\/o1\/v\/sd.mp4?oe=6B291BCA",
+             "browser_native_hd_url":"https:\/\/video-dfw5-1.xx.fbcdn.net\/o1\/v\/hd.mp4?oe=6B2924C3"}
+        """.trimIndent()
+
+        val reel = Reels.parse(html)!!
+
+        assertEquals("1831154631431993", reel.id)
+        assertEquals(0x6B2924C3L, reel.expiresAt)
+        // The highest quality first, the standard one under it.
+        assertTrue(reel.addresses().first().contains("/hd.mp4"))
+        assertTrue(reel.addresses().last().contains("/sd.mp4"))
+        // A page with no address is not a reel.
+        assertNull(Reels.parse("<html>nothing</html>"))
+    }
+
+    @Test
+    fun aPageWithNeighboursGivesEveryReelInItsOwnOrder() {
+        fun block(id: String, sd: String, hd: String) = """
+            "dash_manifest_url":"https://www.facebook.com/dash_mpd_debug.mpd?v=$id&dummy=.mpd",
+            "browser_native_sd_url":"https:\/\/video-dfw5-1.xx.fbcdn.net\/$sd?oe=6B290B55",
+            "browser_native_hd_url":"https:\/\/video-dfw5-1.xx.fbcdn.net\/$hd?oe=6B25008C"
+        """.trimIndent()
+        val html = listOf(
+            block("682865820350105", "a.mp4", "a-hd.mp4"),
+            block("1477351986513354", "b.mp4", "b-hd.mp4"),
+            block("1302909287860907", "c.mp4", "c-hd.mp4")
+        ).joinToString(",")
+
+        val reels = Reels.window(html)
+
+        assertEquals(listOf("682865820350105", "1477351986513354", "1302909287860907"), reels.map { it.id })
+        assertTrue(reels[1].hd.contains("b-hd.mp4"))
+        assertTrue(reels[1].sd.contains("b.mp4"))
+        // A page with one reel is a window of one, not an error.
+        assertEquals(1, Reels.window(block("1831154631431993", "x.mp4", "x-hd.mp4")).size)
+        assertEquals(0, Reels.window("<html>nothing</html>").size)
+    }
+
+    @Test
+    fun aPastedLinkGivesItsReelId() {
+        assertEquals("1831154631431993", Reels.idFromLink("https://www.facebook.com/reel/1831154631431993/"))
+        assertEquals("10153231379946729", Reels.idFromLink("https://www.facebook.com/watch/?v=10153231379946729"))
+        assertEquals("123456789012345", Reels.idFromLink("https://www.facebook.com/someone/videos/123456789012345/"))
+        assertNull(Reels.idFromLink("https://example.com/reel/123456789012345/"))
+        assertNull(Reels.idFromLink(""))
+    }
+
+    @Test
+    fun theFeedNeverShowsTheSameReelTwice() {
+        val queue = ReelQueue(listOf("a1", "b2"))
+
+        assertEquals(0, queue.append(listOf("a1", "b2")))
+        assertEquals(2, queue.append(listOf("c3", "c3", "d4")))
+        assertEquals(listOf("a1", "b2", "c3", "d4"), queue.ids())
+        // Near the end, the pager asks for more.
+        assertTrue(queue.needsMore(2))
+        assertTrue(!queue.needsMore(0))
+        // A re-seed starts from the last one he has not been shown.
+        assertEquals("d4", queue.reseedFrom(2))
+    }
+
+    @Test
     fun aStaleClipIsRefused() {
         assertTrue(Clipboard.isFresh(clipAt = 2_000L, stamp = 1_000L))
         assertTrue(Clipboard.isFresh(clipAt = 1_000L, stamp = 1_000L))
