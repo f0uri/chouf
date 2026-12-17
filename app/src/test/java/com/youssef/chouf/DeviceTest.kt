@@ -281,6 +281,29 @@ class DeviceTest {
     }
 
     @Test
+    fun aPageWithNeighboursGivesEveryReelInItsOwnOrder() {
+        fun block(id: String, sd: String, hd: String) = """
+            "dash_manifest_url":"https://www.facebook.com/dash_mpd_debug.mpd?v=$id&dummy=.mpd",
+            "browser_native_sd_url":"https:\/\/video-dfw5-1.xx.fbcdn.net\/$sd?oe=6B290B55",
+            "browser_native_hd_url":"https:\/\/video-dfw5-1.xx.fbcdn.net\/$hd?oe=6B25008C"
+        """.trimIndent()
+        val html = listOf(
+            block("682865820350105", "a.mp4", "a-hd.mp4"),
+            block("1477351986513354", "b.mp4", "b-hd.mp4"),
+            block("1302909287860907", "c.mp4", "c-hd.mp4")
+        ).joinToString(",")
+
+        val reels = Reels.window(html)
+
+        assertEquals(listOf("682865820350105", "1477351986513354", "1302909287860907"), reels.map { it.id })
+        assertTrue(reels[1].hd.contains("b-hd.mp4"))
+        assertTrue(reels[1].sd.contains("b.mp4"))
+        // A page with one reel is a window of one, not an error.
+        assertEquals(1, Reels.window(block("1831154631431993", "x.mp4", "x-hd.mp4")).size)
+        assertEquals(0, Reels.window("<html>nothing</html>").size)
+    }
+
+    @Test
     fun aPastedLinkGivesItsReelId() {
         assertEquals("1831154631431993", Reels.idFromLink("https://www.facebook.com/reel/1831154631431993/"))
         assertEquals("10153231379946729", Reels.idFromLink("https://www.facebook.com/watch/?v=10153231379946729"))

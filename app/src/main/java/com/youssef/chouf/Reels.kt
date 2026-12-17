@@ -59,6 +59,32 @@ object Reels {
         return Reel(id = id, hd = hd, sd = sd, expiresAt = expiry(hd.ifBlank { sd }))
     }
 
+    /**
+     * Every reel in a page, in the page's own order.
+     *
+     * A page carries one reel when it carries none of its neighbours, and up to six when it does.
+     * Each one's id is in its own dash manifest address (dash_mpd_debug.mpd?v=<id>), which sits
+     * directly before that reel's standard and high addresses, so pairing each address with the
+     * manifest just before it gives the ids without guessing.
+     */
+    fun window(html: String?): List<Reel> {
+        if (html.isNullOrBlank()) return emptyList()
+        val page = html.replace("\\/", "/")
+        val found = LinkedHashMap<String, Reel>()
+        for (match in Regex(""""browser_native_sd_url"\s*:\s*"([^"]+)"""").findAll(page)) {
+            val back = page.substring(maxOf(0, match.range.first - 4_000), match.range.first)
+            val id = Regex("""dash_mpd_debug\.mpd\?v=(\d{8,})""").findAll(back).lastOrNull()
+                ?.groupValues?.get(1) ?: continue
+            if (found.containsKey(id)) continue
+            val sd = unescape(match.groupValues[1])
+            val hd = Regex(""""browser_native_hd_url"\s*:\s*"([^"]+)"""")
+                .find(page.substring(match.range.first, minOf(page.length, match.range.last + 3_000)))
+                ?.groupValues?.get(1)?.let { unescape(it) }.orEmpty()
+            found[id] = Reel(id = id, hd = hd, sd = sd, expiresAt = expiry(hd.ifBlank { sd }))
+        }
+        return found.values.toList()
+    }
+
     /** The oe= field in a signed address, in seconds since the epoch. */
     fun expiry(url: String): Long {
         val raw = Regex("""[?&]oe=([0-9A-Fa-f]+)""").find(url)?.groupValues?.get(1) ?: return 0L
@@ -71,11 +97,14 @@ object Reels {
 
     private fun value(html: String, key: String): String? {
         val match = Regex("\"" + key + "\"\\s*:\\s*\"([^\"]+)\"").find(html) ?: return null
-        return match.groupValues[1]
-            .replace("\\u0025", "%")
-            .replace("\\u003D", "=")
-            .replace("\\u0026", "&")
-            .replace("\\u003F", "?")
-            .replace("&amp;", "&")
+        return unescape(match.groupValues[1])
     }
+
+    /** A JSON-escaped address as the browser would fetch it. */
+    internal fun unescape(raw: String): String = raw
+        .replace("\\u0025", "%")
+        .replace("\\u003D", "=")
+        .replace("\\u0026", "&")
+        .replace("\\u003F", "?")
+        .replace("&amp;", "&")
 }
