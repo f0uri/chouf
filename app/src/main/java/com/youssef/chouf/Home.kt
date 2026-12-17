@@ -229,6 +229,42 @@ internal fun HomeScreen(shared: String = "") {
         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
         Spacer(Modifier.height(34.dp))
 
+        // A crash from a previous run, offered once, and cleared the moment he copies it.
+        var crash by remember { mutableStateOf(CrashReport.pending(context)) }
+        if (crash != null) {
+            Column(
+                Modifier
+                    .padding(horizontal = 22.dp)
+                    .fillMaxWidth()
+                    .softPanel(p.surface, RoundedCornerShape(22.dp), p.hair)
+                    .padding(16.dp)
+            ) {
+                Txt("أُغلق شوف في المرة السابقة", 15, p.ink, FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Txt("التفاصيل تساعد على الإصلاح", 12, p.secondary)
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(p.field)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button
+                        ) {
+                            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(
+                                android.content.ClipData.newPlainText("شوف", crash.orEmpty())
+                            )
+                            CrashReport.clear(context)
+                            crash = null
+                        }
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                ) { Txt("نسخ الخطأ", 14, p.ink, FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
             verticalAlignment = Alignment.CenterVertically

@@ -152,11 +152,14 @@ private fun PlayerScreen(
         player.playWhenReady = true
     }
 
-    val live = urls[0].lowercase().contains(".m3u8")
+    // Nothing here may assume an address exists: the player is opened before the link is resolved,
+    // so on the first composition the list is empty by design.
+    val live = urls.firstOrNull()?.lowercase()?.contains(".m3u8") == true
 
     // The highest quality gets a couple of seconds to draw a frame. If it has not, the next
     // address is taken without a word: a codec the phone cannot decode is not his problem.
-    LaunchedEffect(player) {
+    LaunchedEffect(player, urls) {
+        if (urls.isEmpty()) return@LaunchedEffect
         delay(2_000)
         if (!drawn && index + 1 < urls.size) {
             index += 1
@@ -169,9 +172,10 @@ private fun PlayerScreen(
 
     // The data-saving twin is only looked at, never waited for, and only for stored media: the
     // twin rewrite is about a stored file, not about a live playlist.
-    LaunchedEffect(player) {
+    LaunchedEffect(player, urls) {
         if (live) return@LaunchedEffect
-        val twin = Device.dataSaving(urls[0]) ?: return@LaunchedEffect
+        val first = urls.firstOrNull() ?: return@LaunchedEffect
+        val twin = Device.dataSaving(first) ?: return@LaunchedEffect
         twinSwap(scope = this, player = player, context = context, twin = twin) {
             saving = true
         }
