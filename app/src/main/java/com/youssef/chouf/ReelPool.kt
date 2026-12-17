@@ -45,6 +45,14 @@ object ReelPool {
         write(context, KEY_SHOWN, now.toList().takeLast(5_000).joinToString(","))
     }
 
+    /** An id whose page carried no media: it leaves the pool and does not come back. */
+    fun drop(context: Context, id: String) {
+        val kept = ids(context)
+        if (id !in kept) return
+        write(context, KEY_IDS, kept.filterNot { it == id }.joinToString(","))
+        markShown(context, id)
+    }
+
     /** The next ids to play, none of them already shown. */
     fun take(context: Context, count: Int): List<String> {
         val seen = shown(context)

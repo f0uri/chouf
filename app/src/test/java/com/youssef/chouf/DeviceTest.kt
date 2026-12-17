@@ -252,6 +252,10 @@ class DeviceTest {
         assertTrue(!queue.needsMore(0))
         // A re-seed starts from the last one he has not been shown.
         assertEquals("d4", queue.reseedFrom(2))
+        // An id whose page carried nothing leaves the order for good.
+        assertTrue(queue.drop("c3"))
+        assertTrue(!queue.contains("c3"))
+        assertEquals(listOf("a1", "b2", "d4"), queue.ids())
     }
 
     @Test

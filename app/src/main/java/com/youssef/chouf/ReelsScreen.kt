@@ -78,7 +78,11 @@ fun ReelsScreen() {
             runCatching { Reels.fetch(id) }.getOrDefault(emptyList())
         }
         if (window.isEmpty()) {
-            note = "تعذّر قراءة هذا الريلز"
+            // A dead id costs one request and leaves the pool; the pager moves on to the next.
+            note = "تخطّي ريلز لا يعمل"
+            ReelPool.drop(context, id)
+            queue.drop(id)
+            ids = queue.ids()
             return
         }
         val mine = window.firstOrNull { it.id == id } ?: window.first()

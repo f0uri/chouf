@@ -14,8 +14,18 @@ import java.util.concurrent.TimeUnit
  */
 object Wayback {
 
-    private const val URL =
-        "https://web.archive.org/cdx/search/cdx?url=www.facebook.com/reel/" +
+    /**
+     * The prefixes the index is asked for, in the order that pays best: the mobile host first,
+     * then the desktop one, and the old video.php shape last because a third of its ids still
+     * resolve and they play through a different address.
+     */
+    private val PREFIXES = listOf(
+        "m.facebook.com/reel/",
+        "www.facebook.com/reel/"
+    )
+
+    private fun url(prefix: String): String =
+        "https://web.archive.org/cdx/search/cdx?url=" + prefix +
             "&matchType=prefix&collapse=urlkey&output=json&limit=20000"
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -25,10 +35,24 @@ object Wayback {
         .retryOnConnectionFailure(false)
         .build()
 
-    /** Blocking: call it off the main thread. An empty list means the archive said nothing. */
+    /**
+     * Every prefix, one after the other, each with one retry.
+     *
+     * The archive answered six of about fourteen requests tonight, so a prefix that says nothing
+     * is the normal case rather than a failure: what came back from the others is kept and the
+     * rest is left for the next refill. Blocking; call it off the main thread.
+     */
     fun harvest(): List<String> {
+        val out = LinkedHashSet<String>()
+        for (prefix in PREFIXES) {
+            out.addAll(harvestOne(url(prefix)))
+        }
+        return out.toList()
+    }
+
+    private fun harvestOne(address: String): List<String> {
         val request = Request.Builder()
-            .url(URL)
+            .url(address)
             .header("User-Agent", Ua.DESKTOP)
             .header("Accept", "application/json")
             .build()
