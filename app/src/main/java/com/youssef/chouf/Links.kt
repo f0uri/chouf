@@ -17,6 +17,7 @@ object Links {
     fun isReel(link: String): Boolean {
         val text = link.trim().lowercase()
         return text.contains("/reel/") ||
+            text.contains("/reels/") ||
             text.contains("/share/r/") ||
             text.contains("fb.watch/r")
     }
