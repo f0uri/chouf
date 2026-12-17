@@ -34,19 +34,40 @@ class ChoufAccessibilityService : AccessibilityService() {
         @Volatile
         var connected: Boolean = false
             private set
+
+        @Volatile
+        private var instance: ChoufAccessibilityService? = null
+
+        /** Long press on the bubble: forget the point for the app he is in, and say so. */
+        fun clearPointForCurrentApp(context: android.content.Context) {
+            val service = instance
+            val target = service?.lastPackage ?: Settings.lastSharePackage(context)
+            if (target.isBlank()) {
+                Diagnostics.set(Diagnostics.POINT_CLEARED)
+                return
+            }
+            CopyPoint.clear(context, target)
+            Diagnostics.set(Diagnostics.POINT_CLEARED)
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var lastClickAt = 0L
     private var lastLink = ""
+    private var lastPackage = ""
+    private var teaching = false
+    private var teachOverlay: android.view.View? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         connected = true
+        instance = this
     }
 
     override fun onDestroy() {
         connected = false
+        instance = null
+        removeTeachOverlay()
         super.onDestroy()
     }
 
@@ -63,8 +84,22 @@ class ChoufAccessibilityService : AccessibilityService() {
 
         // The share sheet is its own window: the active window is the page underneath, which is
         // what the dump showed. Every window is searched, and the one the row came from is named.
+        lastPackage = packageName
+        Settings.setLastSharePackage(this, packageName)
+
         val found = findCopyRowAnywhere()
         if (found == null) {
+            // No label to match - Facebook Lite exposes none. The taught point is the route.
+            val root = appWindowRoot()
+            if (root != null && hasClickable(root)) {
+                val spot = CopyPoint.get(this, packageName)
+                if (spot != null) {
+                    tapPoint(spot)
+                } else {
+                    showTeachOverlay(packageName)
+                }
+                return
+            }
             Diagnostics.setDump(inspect(packageName))
             return
         }
@@ -119,6 +154,133 @@ class ChoufAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun appWindowRoot(): AccessibilityNodeInfo? {
+        val windows = runCatching { windows }.getOrNull().orEmpty()
+        for (window in windows) {
+            val root = runCatching { window.root }.getOrNull() ?: continue
+            if (isTargetWindow(root)) return root
+        }
+        return null
+    }
+
+    /** One tap at a stored point, with the freshness stamp around it. */
+    private fun tapPoint(spot: CopyPoint.Spot) {
+        val metrics = resources.displayMetrics
+        val point = CopyPoint.denormalize(spot, metrics.widthPixels, metrics.heightPixels)
+        val path = android.graphics.Path().apply { moveTo(point.x, point.y) }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(
+                android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, 60L)
+            )
+            .build()
+        val stamp = System.currentTimeMillis()
+        lastClickAt = stamp
+        val sent = runCatching {
+            dispatchGesture(gesture, null, null)
+        }.getOrDefault(false)
+        if (!sent) {
+            Diagnostics.set(Diagnostics.NO_CLIPBOARD)
+            return
+        }
+        // A tap that lands wrong hands us an old clip; the stamp refuses it.
+        Clipboard.readUntilFresh(this, stamp) { result -> handleClip(result) }
+    }
+
+    private fun handleClip(result: Clipboard.Result) {
+        val text = (result as? Clipboard.Result.Fresh)?.text
+        if (text == null) {
+            Diagnostics.set(
+                if (result is Clipboard.Result.Stale) Diagnostics.STALE else Diagnostics.NO_CLIPBOARD
+            )
+            return
+        }
+        val link = ShareLinks.linkFromClip(text)
+        if (link == null) {
+            Diagnostics.set(Diagnostics.NOT_ALLOWED)
+            return
+        }
+        if (link == lastLink) return
+        lastLink = link
+        Diagnostics.set(Diagnostics.PLAYING)
+        scope.launch {
+            val answer = runCatching {
+                withContext(Dispatchers.IO) { Device.resolve(link) }
+            }.getOrNull()
+            if (answer != null && answer.ok && answer.stream.isNotBlank()) {
+                Settings.setLastLink(this@ChoufAccessibilityService, link)
+                BubbleService.startGlass(this@ChoufAccessibilityService, answer.stream, answer.alt)
+            } else {
+                Diagnostics.set(Diagnostics.NOT_ALLOWED)
+            }
+        }
+    }
+
+    /**
+     * Ask him once: tap the copy row, and that point is kept for this app.
+     *
+     * The overlay is an accessibility overlay, not a system-alert window, so it needs nothing
+     * beyond the service he already turned on. It is one line of text and it takes one tap.
+     */
+    private fun showTeachOverlay(packageName: String) {
+        if (teaching) return
+        val manager = getSystemService(WINDOW_SERVICE) as? android.view.WindowManager ?: return
+        teaching = true
+        Diagnostics.set(Diagnostics.TEACH)
+        val view = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(0x66000000)
+            addView(
+                android.widget.TextView(this@ChoufAccessibilityService).apply {
+                    text = Diagnostics.TEACH
+                    setTextColor(android.graphics.Color.WHITE)
+                    textSize = 15f
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(48, 0, 48, 0)
+                },
+                android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER
+                )
+            )
+            setOnTouchListener { _, event ->
+                if (event.action == android.view.MotionEvent.ACTION_UP) {
+                    val metrics = resources.displayMetrics
+                    CopyPoint.normalize(
+                        event.rawX,
+                        event.rawY,
+                        metrics.widthPixels,
+                        metrics.heightPixels
+                    )?.let { spot ->
+                        CopyPoint.save(this@ChoufAccessibilityService, packageName, spot)
+                        removeTeachOverlay()
+                        // The tap he just made counts: tap the same point again, now with the
+                        // freshness stamp, so this first attempt works.
+                        tapPoint(spot)
+                    }
+                }
+                true
+            }
+        }
+        val params = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            android.graphics.PixelFormat.TRANSLUCENT
+        )
+        runCatching { manager.addView(view, params) }
+        teachOverlay = view
+    }
+
+    private fun removeTeachOverlay() {
+        teachOverlay?.let {
+            val manager = getSystemService(WINDOW_SERVICE) as? android.view.WindowManager
+            runCatching { manager?.removeView(it) }
+        }
+        teachOverlay = null
+        teaching = false
     }
 
     private class Match(val node: AccessibilityNodeInfo, val windowType: Int)

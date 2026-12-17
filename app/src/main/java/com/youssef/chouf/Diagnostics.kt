@@ -18,6 +18,10 @@ object Diagnostics {
     const val NOT_ALLOWED = "الرابط ماشي مدعوم"
     const val PLAYING = "كنشغل..."
 
+    /** The one time he is asked to teach the point, and the line that says it was cleared. */
+    const val TEACH = "اضغط «نسخ الرابط» مرة واحدة"
+    const val POINT_CLEARED = "تم محو النقطة المحفوظة"
+
     /** Read by the layer's bar, so a new line replaces the old one as it happens. */
     val line = mutableStateOf("")
 

@@ -420,6 +420,7 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         private var startY = 0
         private var touchX = 0f
         private var touchY = 0f
+        private var downAt = 0L
 
         override fun onTouch(view: View, event: MotionEvent): Boolean {
             val layout = params ?: return false
@@ -429,6 +430,7 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     startY = layout.y
                     touchX = event.rawX
                     touchY = event.rawY
+                    downAt = System.currentTimeMillis()
                 }
                 MotionEvent.ACTION_MOVE -> {
                     layout.x = startX + (event.rawX - touchX).toInt()
@@ -437,7 +439,14 @@ class BubbleService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 }
                 MotionEvent.ACTION_UP -> {
                     val moved = abs(event.rawX - touchX) > 12 || abs(event.rawY - touchY) > 12
-                    if (!moved) toggleGlass()
+                    if (!moved) {
+                        // A long press forgets the taught point, so it can be taught again.
+                        if (System.currentTimeMillis() - downAt > 600L) {
+                            ChoufAccessibilityService.clearPointForCurrentApp(this@BubbleService)
+                        } else {
+                            toggleGlass()
+                        }
+                    }
                 }
             }
             return true

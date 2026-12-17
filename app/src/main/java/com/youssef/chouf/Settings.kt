@@ -63,6 +63,19 @@ object Settings {
     fun lastAlt(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ALT, "").orEmpty()
 
+    private const val KEY_SHARE_PACKAGE = "last_share_package"
+
+    fun lastSharePackage(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SHARE_PACKAGE, "").orEmpty()
+
+    fun setLastSharePackage(context: Context, packageName: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SHARE_PACKAGE, packageName)
+            .apply()
+    }
+
     fun lastLink(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LINK, "").orEmpty()
 

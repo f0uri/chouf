@@ -246,6 +246,22 @@ class DeviceTest {
     }
 
     @Test
+    fun theTaughtPointIsKeptAsAFractionOfTheScreen() {
+        val spot = CopyPoint.normalize(540f, 1200f, 1080, 2400)!!
+        assertEquals(0.5f, spot.x, 0.0001f)
+        assertEquals(0.5f, spot.y, 0.0001f)
+        // The same fraction on another screen size lands in the same relative place.
+        val point = CopyPoint.denormalize(spot, 720, 1600)
+        assertEquals(360f, point.x, 0.01f)
+        assertEquals(800f, point.y, 0.01f)
+        // A tap outside the screen is not a point.
+        assertNull(CopyPoint.normalize(-5f, 10f, 1080, 2400))
+        assertNull(CopyPoint.normalize(10f, 10f, 0, 0))
+        // Each app keeps its own.
+        assertEquals("point_com.facebook.lite", CopyPoint.key("com.facebook.lite"))
+    }
+
+    @Test
     fun aStaleClipIsRefused() {
         assertTrue(Clipboard.isFresh(clipAt = 2_000L, stamp = 1_000L))
         assertTrue(Clipboard.isFresh(clipAt = 1_000L, stamp = 1_000L))
