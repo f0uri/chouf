@@ -396,15 +396,17 @@ private fun ReelControls(
     onSpeed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val effects = Glass.EffectsEnabled.current
+    val fill = if (effects) Color(0x520B0B0B) else Color(0xF20B0B0B)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .glassSurface(
                 backdrop = backdrop,
                 shape = RoundedCornerShape(24.dp),
-                effects = Glass.EffectsEnabled.current,
+                effects = effects,
                 blurRadius = 18.dp
-            ) { drawRect(if (Glass.EffectsEnabled.current) Color(0x520B0B0B) else Color(0xF20B0B0B)) }
+            ) { drawRect(fill) }
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         androidx.compose.foundation.Canvas(
