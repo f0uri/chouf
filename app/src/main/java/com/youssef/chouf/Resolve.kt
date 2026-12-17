@@ -24,6 +24,20 @@ object Resolve {
         val id = ReelRoute.idFor(link) ?: return null
         Diag.start()
         Diag.step("بدأ")
+        // A reel resolved in the last five minutes is served from memory: the prefetch that ran
+        // while he was looking at the screen lands here, and so does a second open.
+        ReelCache.get(id)?.let { entry ->
+            Diag.step("من الذاكرة")
+            Diag.url = entry.stream
+            return WorkerAnswer(
+                ok = true,
+                stream = entry.stream,
+                alt = entry.alt,
+                kind = "reel",
+                title = "ريلز",
+                image = entry.high
+            )
+        }
         val window = runCatching { Reels.fetch(id) }.getOrDefault(emptyList())
         Diag.step("قراءة الصفحة")
         val reel = window.firstOrNull { it.id == id } ?: window.firstOrNull() ?: return null
@@ -50,9 +64,16 @@ object Resolve {
             }
         }
         Diag.step("أول بايت")
+        // A dead address is not kept: the next attempt reads the page again rather than replaying
+        // an address the host has already refused.
+        if (Diag.status == 403 || Diag.status == 410) {
+            ReelCache.drop(id)
+            return null
+        }
         // alt is the address the player falls to if the first fails; the high one travels beside
         // it so the screen can offer it once something is playing.
         val fallback = listOf(standard, reel.hd).firstOrNull { it.isNotBlank() && it != stream }.orEmpty()
+        ReelCache.put(id = id, stream = stream, alt = fallback, high = reel.hd)
         return WorkerAnswer(
             ok = true,
             stream = stream,

@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -211,6 +212,14 @@ internal fun HomeScreen(shared: String = "") {
                 }
             }
         }
+    }
+
+    // A recognised reel starts resolving the moment it is in the field, so the tap finds the work
+    // already done. Changing the link cancels this one and starts again; nothing on screen moves.
+    LaunchedEffect(link) {
+        val id = ReelRoute.idFor(link) ?: return@LaunchedEffect
+        delay(400)
+        withContext(Dispatchers.IO) { runCatching { Resolve.reel(link) } }
     }
 
     LaunchedEffect(shared) {

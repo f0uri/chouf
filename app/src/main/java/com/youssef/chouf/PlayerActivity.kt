@@ -66,6 +66,7 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_LINK = "link"
         const val EXTRA_HIGH = "high"
+        const val EXTRA_ID = "reel_id"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,6 +75,7 @@ class PlayerActivity : ComponentActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val link = intent.getStringExtra(EXTRA_LINK).orEmpty()
         val high = intent.getStringExtra(EXTRA_HIGH).orEmpty()
+        val reelId = intent.getStringExtra(EXTRA_ID).orEmpty()
         // The list is written off the main thread: the player must not wait for a file.
         if (link.isNotEmpty()) {
             val entry = RecentItem(link = link, title = title.ifBlank { link }, at = System.currentTimeMillis())
@@ -81,7 +83,7 @@ class PlayerActivity : ComponentActivity() {
         }
         setContent {
             ChoufTheme {
-                PlayerScreen(urls, title, high)
+                PlayerScreen(urls, title, high, reelId)
             }
         }
     }
@@ -89,7 +91,7 @@ class PlayerActivity : ComponentActivity() {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PlayerScreen(urls: List<String>, title: String, high: String = "") {
+private fun PlayerScreen(urls: List<String>, title: String, high: String = "", reelId: String = "") {
     if (urls.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             Text("لا يوجد عنوان للتشغيل", color = Color.White, fontSize = 15.sp)
@@ -155,7 +157,9 @@ private fun PlayerScreen(urls: List<String>, title: String, high: String = "") {
                     player.prepare()
                     player.play()
                 } else {
-                    // Nothing left to try: say it on the screen, in plain Arabic.
+                    // Nothing left to try: say it on the screen, in plain Arabic, and do not keep
+                    // the address that failed.
+                    ReelCache.drop(reelId)
                     failure = "تعذّر تشغيل هذا الرابط"
                 }
             }

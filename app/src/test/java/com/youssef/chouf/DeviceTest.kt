@@ -283,7 +283,9 @@ class DeviceTest {
 
     @Test
     fun theUserAgentIsTheOneFacebookAnswers() {
-        assertTrue(Ua.FB.contains("[FBAN/EMA;FBLC/ar_AR;FB_WAB/368.0.0.5.95]"))
+        // The exact in-app browser string: the FBLC field is "=", not "/".
+        assertTrue(Ua.FB.endsWith("[FBAN/EMA;FBLC=ar_AR;FB_WAB/368.0.0.5.95]"))
+        assertTrue(!Ua.FB.contains("FBLC/"))
         assertTrue(Ua.FB.contains("Chrome/88.0.4324.93"))
         assertTrue(Ua.DESKTOP.contains("Windows NT 10.0"))
     }

@@ -34,6 +34,7 @@ object Play {
             .putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_LINK, link)
             .putExtra(PlayerActivity.EXTRA_HIGH, high)
+            .putExtra(PlayerActivity.EXTRA_ID, ReelRoute.idFor(link).orEmpty())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
