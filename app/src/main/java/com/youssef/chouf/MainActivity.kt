@@ -424,6 +424,14 @@ private fun HomeScreen(shared: String) {
                     }
                 }
             }
+            if (progress in 0..99) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "التنزيل يعمل على بيانات الهاتف أو Wi-Fi",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (installNote.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(

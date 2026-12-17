@@ -97,6 +97,9 @@ fun ReelsScreen() {
     // It is slow and sometimes offline, so nothing on screen waits for it.
     LaunchedEffect(Unit) {
         if (!ReelPool.low(context)) return@LaunchedEffect
+        // On his data the archive waits for Wi-Fi, unless the pool is empty - then the tab would
+        // be dead on data, which is worse than the megabytes.
+        if (!Net.onWifi(context) && ReelPool.take(context, 1).isNotEmpty()) return@LaunchedEffect
         val harvested = withContext(Dispatchers.IO) { Wayback.harvest() }
         if (harvested.isNotEmpty()) {
             ReelPool.add(context, harvested)
