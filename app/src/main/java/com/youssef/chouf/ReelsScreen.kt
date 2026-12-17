@@ -219,8 +219,8 @@ fun ReelsScreen(seeded: List<String>? = null) {
 private fun ReelPage(reel: Reels.Reel, active: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var attempt by remember(reel.id) { mutableStateOf(0) }
     var urls by remember(reel.id) { mutableStateOf(reel.addresses()) }
+    var chain by remember(reel.id) { mutableStateOf(ReelPlayback(reel.addresses())) }
     var playing by remember(reel.id) { mutableStateOf(true) }
     var failed by remember(reel.id) { mutableStateOf(false) }
     var progress by remember(reel.id) { mutableStateOf(0f) }
@@ -228,23 +228,34 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
     var duration by remember(reel.id) { mutableStateOf(0L) }
     var speed by remember(reel.id) { mutableStateOf(1f) }
 
-    // The address is signed and expires in a few days, so a failed playback is retried once with
-    // the address read again from the page. A second failure is a failure.
-    LaunchedEffect(attempt) {
-        if (attempt == 0) return@LaunchedEffect
-        val fresh = withContext(Dispatchers.IO) {
-            runCatching { Reels.fetch(reel.id) }.getOrDefault(emptyList())
-        }.firstOrNull { it.id == reel.id } ?: withContext(Dispatchers.IO) {
-            runCatching { Reels.fetch(reel.id) }.getOrDefault(emptyList())
-        }.firstOrNull()
-        if (fresh != null && fresh.addresses().isNotEmpty()) {
-            urls = fresh.addresses()
-        } else {
-            failed = true
+    /**
+     * One step down the chain: the next address, the page read again, or the end.
+     *
+     * The high address is not always a codec this phone decodes, so the standard one is a real
+     * path and not a decoration - and the page is only read again once all of them have failed.
+     */
+    suspend fun step(next: ReelPlayback.Step) {
+        when (next) {
+            is ReelPlayback.Step.Play -> {
+                android.util.Log.i("Chouf", "reel " + reel.id + " -> address " + chain.index + " of " + chain.size())
+                urls = listOf(next.url)
+            }
+            ReelPlayback.Step.Refetch -> {
+                android.util.Log.i("Chouf", "reel " + reel.id + " -> every address failed, reading the page again")
+                val fresh = withContext(Dispatchers.IO) {
+                    runCatching { Reels.fetch(reel.id) }.getOrDefault(emptyList())
+                }.firstOrNull { it.id == reel.id }
+                val after = chain.refreshed(fresh?.addresses().orEmpty())
+                step(after)
+            }
+            ReelPlayback.Step.GiveUp -> {
+                android.util.Log.i("Chouf", "reel " + reel.id + " -> nothing plays")
+                failed = true
+            }
         }
     }
 
-    val player = remember(reel.id, attempt, urls) {
+    val player = remember(reel.id, urls) {
         if (urls.isEmpty()) null else ExoPlayer.Builder(context)
             .setLoadControl(Media.loadControl())
             .build()
@@ -262,7 +273,7 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (attempt == 0) attempt = 1 else failed = true
+                scope.launch { step(chain.failed()) }
             }
         }
         player?.addListener(listener)
