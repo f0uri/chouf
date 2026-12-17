@@ -36,8 +36,18 @@ jobs:
 
       # Unit tests are the gate: the Worker's two answers, the link shapes and the address
       # rules. No network, no device.
+      # Robolectric downloads its instrumented android-all jar on first use, and that fetch failed
+      # in CI once ("Failed to fetch maven artifact ... android-all-instrumented"). It is the
+      # harness's own dependency, not the app's, so one retry is the honest handling rather than a
+      # change to the tests.
       - name: Run unit tests (no network, no device)
-        run: ./gradlew testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          ./gradlew testDebugUnitTest --stacktrace || {
+            echo "first attempt failed; retrying once for the Robolectric artifact fetch"
+            sleep 10
+            ./gradlew testDebugUnitTest --stacktrace
+          }
 
       # The screenshots are the report: without this they stay on the runner.
       - name: Upload screenshots
