@@ -20,6 +20,22 @@ object Play {
         return out.distinct()
     }
 
+    /**
+     * Opens the player on a link and lets the player do the work.
+     *
+     * This is the whole point: the tap costs a screen, not a network round trip. The player shows
+     * its own loading state and starts playing the moment it has an address.
+     */
+    fun openLink(context: Context, link: String, title: String = "") {
+        val intent = Intent(context, PlayerActivity::class.java)
+            .putStringArrayListExtra(PlayerActivity.EXTRA_URLS, ArrayList())
+            .putExtra(PlayerActivity.EXTRA_LINK, link)
+            .putExtra(PlayerActivity.EXTRA_TITLE, title)
+            .putExtra(PlayerActivity.EXTRA_ID, ReelRoute.idFor(link).orEmpty())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+
     fun player(
         context: Context,
         stream: String,
