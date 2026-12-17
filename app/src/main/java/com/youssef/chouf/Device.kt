@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 object Device {
 
     private const val WWW = "https://www.facebook.com"
-    private const val MAX_MS = 40_000L
+    private const val MAX_MS = 8_000L
     private const val SLEEP_MS = 600L
 
     /** Attempt 1: connect 6s, read 9s, call 11s. Attempts 2 and 3: 8s, 14s, 18s. */

@@ -104,6 +104,8 @@ private fun PlayerScreen(urls: List<String>, title: String) {
     var controls by remember { mutableStateOf(true) }
     var dragging by remember { mutableStateOf(false) }
     var drawn by remember { mutableStateOf(false) }
+    // The player says what went wrong instead of showing a black rectangle and nothing else.
+    var failure by remember { mutableStateOf("") }
 
     val player = remember {
         ExoPlayer.Builder(context).setLoadControl(Media.loadControl()).build().apply {
@@ -141,13 +143,31 @@ private fun PlayerScreen(urls: List<String>, title: String) {
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                Diag.error(error.errorCodeName, error.message.orEmpty())
+                Diag.step("خطأ المشغّل")
                 if (index + 1 < urls.size) {
                     index += 1
                     saving = false
                     player.setMediaSource(Media.source(urls[index]))
                     player.prepare()
                     player.play()
+                } else {
+                    // Nothing left to try: say it on the screen, in plain Arabic.
+                    failure = "تعذّر تشغيل هذا الرابط"
                 }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) Diag.step("جاهز للتشغيل")
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val video = tracks.groups.firstOrNull { group ->
+                    group.isSelected && group.type == androidx.media3.common.C.TRACK_TYPE_VIDEO
+                } ?: return
+                val format = video.getTrackFormat(0)
+                Diag.decoder = format.sampleMimeType.orEmpty() +
+                    (format.codecs?.let { " (" + it + ")" } ?: "")
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -195,6 +215,17 @@ private fun PlayerScreen(urls: List<String>, title: String) {
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1C1C1E))) {
+        if (failure.isNotEmpty()) {
+            PlayerFailure(
+                message = failure,
+                onCopy = {
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(
+                        android.content.ClipData.newPlainText("شوف", Diag.text(context))
+                    )
+                }
+            )
+        }
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { view ->
@@ -446,3 +477,40 @@ private fun nextSpeed(current: Float): Float {
     return steps[(index + 1) % steps.size]
 }
 
+/** What the screen says when nothing plays: the reason, and the block he can copy for us. */
+@Composable
+private fun PlayerFailure(message: String, onCopy: () -> Unit) {
+    var copied by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xE60B0B0B))
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(message, color = Color.White, fontSize = 17.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "التفاصيل تساعد على الإصلاح",
+            color = Color(0x99FFFFFF),
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Tokens.Red)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        onCopy()
+                        copied = true
+                    }
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
+            ) {
+                Text(if (copied) "تم النسخ" else "نسخ التشخيص", color = Color.White, fontSize = 15.sp)
+            }
+        }
+    }
+}

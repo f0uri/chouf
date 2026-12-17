@@ -207,7 +207,6 @@ internal fun HomeScreen(shared: String = "") {
                     } else {
                         note = answer.line()
                         loginNeeded = answer.reason == "login"
-                        if (Links.isReel(target)) Play.browser(context, target, reel = true)
                     }
                 }
             }
