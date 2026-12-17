@@ -36,8 +36,8 @@ android {
         applicationId = "com.youssef.chouf"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 28
-        versionName = "1.0.27"
+        versionCode = 30
+        versionName = "1.0.29"
         resourceConfigurations += listOf("ar", "en")
     }
 

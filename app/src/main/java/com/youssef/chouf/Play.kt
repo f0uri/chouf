@@ -20,12 +20,21 @@ object Play {
         return out.distinct()
     }
 
-    fun player(context: Context, stream: String, title: String, link: String = "", alt: String = "") {
+    fun player(
+        context: Context,
+        stream: String,
+        title: String,
+        link: String = "",
+        alt: String = "",
+        high: String = ""
+    ) {
         Settings.setLastStream(context, stream, alt)
         val intent = Intent(context, PlayerActivity::class.java)
             .putStringArrayListExtra(PlayerActivity.EXTRA_URLS, ArrayList(candidates(stream, alt)))
             .putExtra(PlayerActivity.EXTRA_TITLE, title)
             .putExtra(PlayerActivity.EXTRA_LINK, link)
+            .putExtra(PlayerActivity.EXTRA_HIGH, high)
+            .putExtra(PlayerActivity.EXTRA_ID, ReelRoute.idFor(link).orEmpty())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }

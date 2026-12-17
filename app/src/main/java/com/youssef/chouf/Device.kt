@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 object Device {
 
     private const val WWW = "https://www.facebook.com"
-    private const val MAX_MS = 8_000L
+    private const val MAX_MS = 20_000L
     private const val SLEEP_MS = 600L
 
     /** Attempt 1: connect 6s, read 9s, call 11s. Attempts 2 and 3: 8s, 14s, 18s. */
@@ -78,6 +78,9 @@ object Device {
         "sd_src"
     )
 
+    /** The media address inside a DASH manifest string, when the page carries one. */
+    private val BASE_URL = Regex("<BaseURL>([^<]+)</BaseURL>", RegexOption.IGNORE_CASE)
+
     /** What the fallback scan keeps: an address that can carry media, not any URL on the page. */
     private val MEDIA = listOf(".mp4", ".m3u8", ".mpd", "fbcdn.net/o1/v/", "fbsbx.com/o1/v/")
 
@@ -95,6 +98,14 @@ object Device {
             val match = Regex("\"" + key + "\"\\s*:\\s*\"([^\"]+)\"").find(normal) ?: continue
             val value = unescape(match.groupValues[1])
             if (value.startsWith("http")) return value
+        }
+        // A manifest string carries its own address rather than being one.
+        Regex("\"dash_manifest_xml_string\"\\s*:\\s*\"([^\"]+)\"").find(normal)?.let { match ->
+            val manifest = unescape(match.groupValues[1]).replace("\\u003C", "<").replace("\\u003E", ">")
+            BASE_URL.find(manifest)?.groupValues?.get(1)?.let { address ->
+                val clean = address.replace("&amp;", "&")
+                if (clean.startsWith("http")) return clean
+            }
         }
         return scan(normal).firstOrNull()
     }
@@ -296,7 +307,11 @@ object Device {
         val unicode = Regex("\\\\u([0-9a-fA-F]{4})").replace(html) {
             it.groupValues[1].toInt(16).toChar().toString()
         }
-        return unicode.replace("\\/", "/")
+        return unicode
+            .replace("\\/", "/")
+            // A quoted address inside a JSON string is escaped once more; the quote itself carries
+            // nothing the scan needs, so it is decoded with the rest.
+            .replace("\\\"", "\"")
     }
 
     /** The value unescaped again, in the order the contract lists. */
