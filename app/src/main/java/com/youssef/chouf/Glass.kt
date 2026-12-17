@@ -34,7 +34,18 @@ object Glass {
      * the JVM renderer the screenshots use cannot compile the lens shader either. With it off the
      * surface is a solid fill - legible, honest, and what an older phone shows.
      */
-    val EffectsEnabled = androidx.compose.runtime.staticCompositionLocalOf { true }
+    val EffectsEnabled = androidx.compose.runtime.staticCompositionLocalOf { effectsSupported() }
+
+    /**
+     * Whether this device can do the backdrop effects at all.
+     *
+     * The blur is a platform RenderEffect and needs Android 12. The lens is a RuntimeShader, which
+     * needs Android 13 and a graphics driver whose shader compiler accepts the library's SkSL - and
+     * a driver that refuses it throws at draw time, which is not something a screen can catch. That
+     * is why the lens is not used here: the blur and the vibrancy give the material without a
+     * shader whose compilation we cannot test on his phone from here.
+     */
+    fun effectsSupported(): Boolean = android.os.Build.VERSION.SDK_INT >= 31
 
     /** The fill used when the effects are off: opaque enough to read without any blur. */
     @Composable
@@ -71,7 +82,6 @@ fun Modifier.glassSurface(
         effects = {
             vibrancy()
             blur(blurRadius.toPx())
-            lens(lensRadius.toPx(), lensDepth.toPx())
         },
         onDrawSurface = surface
     )

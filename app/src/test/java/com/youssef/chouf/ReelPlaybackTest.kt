@@ -58,3 +58,14 @@ class ReelPlaybackTest {
         assertEquals(ReelPlayback.Step.GiveUp, playback.refreshed(emptyList()))
     }
 }
+
+/** The one rule the glass has to keep: no shader the device may refuse, and no effect below 12. */
+class GlassGateTest {
+
+    @Test
+    fun theEffectsAreOnlyOnWhenThePlatformCanRunThem() {
+        // The gate is a plain comparison against the API level, so it can be read here without a
+        // device: 31 is Android 12, where a platform blur exists and no shader is compiled.
+        assertEquals(android.os.Build.VERSION.SDK_INT >= 31, Glass.effectsSupported())
+    }
+}
