@@ -186,31 +186,16 @@ internal fun HomeScreen(shared: String = "") {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // The tap opens the player and returns immediately. Everything that takes time - reading the
+    // page, picking the address, the first byte - happens inside the player, which has its own
+    // loading state and its own failure state. The home screen never waits on the network again.
     val play: (String) -> Unit = { raw ->
-        if (!busy) {
-            val target = Links.extract(raw)
-            if (target == null || !Links.looksFacebook(target)) {
-                note = "الصق رابط فيسبوك"
-            } else {
-                busy = true
-                note = "جارٍ التجهيز"
-                scope.launch {
-                    val answer = runCatching {
-                        withContext(Dispatchers.IO) { Resolve.link(context, target) }
-                    }.getOrElse {
-                        WorkerAnswer(reason = "network", detail = "تعذّر تجهيز هذا الرابط")
-                    }
-                    busy = false
-                    if (answer.ok && answer.stream.isNotBlank()) {
-                        note = ""
-                        Play.player(context, answer.stream, answer.title, target, answer.alt, answer.image)
-                        recent = Recent.all(context)
-                    } else {
-                        note = answer.line()
-                        loginNeeded = answer.reason == "login"
-                    }
-                }
-            }
+        val target = Links.extract(raw)
+        if (target == null || !Links.looksFacebook(target)) {
+            note = "الصق رابط فيسبوك"
+        } else {
+            note = ""
+            Play.openLink(context, target)
         }
     }
 
@@ -650,20 +635,7 @@ internal fun RecentScreen() {
         } else {
             RecentCard(
                 recent,
-                onPlay = { link ->
-                    scope.launch {
-                        note = "جارٍ التجهيز"
-                        val answer = runCatching {
-                            withContext(Dispatchers.IO) { Resolve.link(context, link) }
-                        }.getOrNull()
-                        note = ""
-                        if (answer != null && answer.ok && answer.stream.isNotBlank()) {
-                            Play.player(context, answer.stream, answer.title, link, answer.alt)
-                        } else {
-                            note = "تعذّر تشغيل هذا الرابط"
-                        }
-                    }
-                },
+                onPlay = { link -> Play.openLink(context, link) },
                 onDelete = {
                     Recent.remove(context, it)
                     recent = Recent.all(context)

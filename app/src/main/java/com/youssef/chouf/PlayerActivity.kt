@@ -83,7 +83,7 @@ class PlayerActivity : ComponentActivity() {
         }
         setContent {
             ChoufTheme {
-                PlayerScreen(urls, title, high, reelId)
+                PlayerScreen(urls, title, high, reelId, link)
             }
         }
     }
@@ -91,13 +91,19 @@ class PlayerActivity : ComponentActivity() {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PlayerScreen(urls: List<String>, title: String, high: String = "", reelId: String = "") {
-    if (urls.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            Text("لا يوجد عنوان للتشغيل", color = Color.White, fontSize = 15.sp)
-        }
-        return
-    }
+private fun PlayerScreen(
+    initialUrls: List<String>,
+    title: String,
+    highIn: String = "",
+    reelIdIn: String = "",
+    link: String = ""
+) {
+    // The player opens first and does the work inside itself: the wait he sees is the player
+    // appearing, not the home screen hanging on a network call.
+    var urls by remember { mutableStateOf(initialUrls) }
+    var high by remember { mutableStateOf(highIn) }
+    var reelId by remember { mutableStateOf(reelIdIn) }
+    var resolving by remember { mutableStateOf(initialUrls.isEmpty() && link.isNotBlank()) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var index by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(1f) }
@@ -113,11 +119,37 @@ private fun PlayerScreen(urls: List<String>, title: String, high: String = "", r
     var onHigh by remember { mutableStateOf(false) }
 
     val player = remember {
-        ExoPlayer.Builder(context).setLoadControl(Media.loadControl()).build().apply {
-            setMediaSource(Media.source(urls[0]))
-            prepare()
-            playWhenReady = true
+        ExoPlayer.Builder(context).setLoadControl(Media.loadControl()).build()
+    }
+
+    // Everything the tap needs happens here, on a background thread, with the player already up.
+    LaunchedEffect(link) {
+        if (urls.isNotEmpty() || link.isBlank()) return@LaunchedEffect
+        val answer = withContext(Dispatchers.IO) {
+            runCatching { Resolve.link(context, link) }.getOrNull()
         }
+        resolving = false
+        if (answer != null && answer.ok && answer.stream.isNotBlank()) {
+            high = answer.image
+            reelId = ReelRoute.idFor(link).orEmpty()
+            urls = Play.candidates(answer.stream, answer.alt)
+            CoroutineScope(Dispatchers.IO).launch {
+                Recent.add(
+                    context,
+                    RecentItem(link = link, title = answer.title.ifBlank { link }, at = System.currentTimeMillis())
+                )
+            }
+        } else {
+            failure = answer?.line() ?: "تعذّر تجهيز هذا الرابط"
+        }
+    }
+
+    // The source is set when there is one, and only then.
+    LaunchedEffect(urls) {
+        if (urls.isEmpty()) return@LaunchedEffect
+        player.setMediaSource(Media.source(urls[0]))
+        player.prepare()
+        player.playWhenReady = true
     }
 
     val live = urls[0].lowercase().contains(".m3u8")
@@ -246,6 +278,21 @@ private fun PlayerScreen(urls: List<String>, title: String, high: String = "", r
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text("HD", color = Color.White, fontSize = 14.sp)
+            }
+        }
+
+        if (resolving && failure.isEmpty()) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    color = Tokens.Red,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(26.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("جارٍ التجهيز", color = Color(0x99FFFFFF), fontSize = 14.sp)
             }
         }
 
