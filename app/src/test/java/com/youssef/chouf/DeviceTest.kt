@@ -214,6 +214,24 @@ class DeviceTest {
     }
 
     @Test
+    fun theArchiveAnswerGivesItsReelIdsOnceEach() {
+        val body = """
+            [["urlkey","timestamp","original"],
+            ["com,facebook)/reel/682865820350105","2024","https://www.facebook.com/reel/682865820350105/"],
+            ["com,facebook)/reel/682865820350105","2025","https://www.facebook.com/reel/682865820350105/"],
+            ["com,facebook)/reel/1477351986513354","2024","https://www.facebook.com/reel/1477351986513354/"],
+            ["com,facebook)/reel/notanid","2024","https://www.facebook.com/reel/notanid/"]]
+        """.trimIndent()
+
+        assertEquals(
+            listOf("682865820350105", "1477351986513354"),
+            Wayback.ids(body)
+        )
+        // An offline archive answers nothing, and that is not an error.
+        assertEquals(emptyList<String>(), Wayback.ids("Temporarily Offline"))
+    }
+
+    @Test
     fun aPastedLinkGivesItsReelId() {
         assertEquals("1831154631431993", Reels.idFromLink("https://www.facebook.com/reel/1831154631431993/"))
         assertEquals("10153231379946729", Reels.idFromLink("https://www.facebook.com/watch/?v=10153231379946729"))
@@ -234,6 +252,10 @@ class DeviceTest {
         assertTrue(!queue.needsMore(0))
         // A re-seed starts from the last one he has not been shown.
         assertEquals("d4", queue.reseedFrom(2))
+        // An id whose page carried nothing leaves the order for good.
+        assertTrue(queue.drop("c3"))
+        assertTrue(!queue.contains("c3"))
+        assertEquals(listOf("a1", "b2", "d4"), queue.ids())
     }
 
     @Test

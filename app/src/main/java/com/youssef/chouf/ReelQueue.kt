@@ -46,4 +46,11 @@ class ReelQueue(private val seed: List<String> = emptyList(), private val thresh
     }
 
     fun contains(id: String): Boolean = seen.contains(id)
+
+    /** An id that turned out to carry nothing is taken out of the order, for good. */
+    fun drop(id: String): Boolean {
+        if (!order.remove(id)) return false
+        seen.remove(id)
+        return true
+    }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -90,38 +91,116 @@ private fun ChoufApp(shared: String) {
     }
 }
 
-/** The floating bar: three labels, the chosen one in the accent, nothing that ripples. */
+/**
+ * The floating bar from the comp: three items, each an icon over its label, the chosen one in the
+ * accent inside a soft pill, and nothing that ripples.
+ */
 @Composable
 private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
     val labels = listOf("الرئيسية", "ريلز", "آخر ما شفت")
+    val onBar = androidx.compose.foundation.isSystemInDarkTheme()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
-            .padding(6.dp),
+            .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         labels.forEachIndexed { index, label ->
             val chosen = index == selected
-            Box(
+            val tint = if (chosen) Tokens.Red else MaterialTheme.colorScheme.onSurfaceVariant
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (chosen) Tokens.Red.copy(alpha = 0.12f) else Color.Transparent)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        if (chosen) {
+                            if (onBar) Color(0x1FFFFFFF) else Color(0x0F000000)
+                        } else {
+                            Color.Transparent
+                        }
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { onSelect(index) }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = label,
-                    fontSize = 14.sp,
-                    color = if (chosen) Tokens.Red else MaterialTheme.colorScheme.onSurfaceVariant
+                TabIcon(index = index, tint = tint)
+                Text(text = label, fontSize = 12.sp, color = tint)
+            }
+        }
+    }
+}
+
+/** The three marks: a house, a reel, a clock. Drawn rather than imported, so they match the comp. */
+@Composable
+private fun TabIcon(index: Int, tint: Color) {
+    androidx.compose.foundation.Canvas(modifier = Modifier.width(24.dp).height(22.dp)) {
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 1.8.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+        val w = size.width
+        val h = size.height
+        when (index) {
+            0 -> {
+                val roof = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.08f, h * 0.42f)
+                    lineTo(w * 0.5f, h * 0.08f)
+                    lineTo(w * 0.92f, h * 0.42f)
+                }
+                drawPath(roof, tint, style = stroke)
+                val body = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.18f, h * 0.42f)
+                    lineTo(w * 0.18f, h * 0.92f)
+                    lineTo(w * 0.82f, h * 0.92f)
+                    lineTo(w * 0.82f, h * 0.42f)
+                }
+                drawPath(body, tint, style = stroke)
+            }
+            1 -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = androidx.compose.ui.geometry.Offset(w * 0.06f, h * 0.06f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.22f),
+                    style = stroke
+                )
+                val play = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.40f, h * 0.32f)
+                    lineTo(w * 0.70f, h * 0.5f)
+                    lineTo(w * 0.40f, h * 0.68f)
+                    close()
+                }
+                drawPath(play, tint)
+            }
+            else -> {
+                drawCircle(
+                    color = tint,
+                    radius = w * 0.44f,
+                    center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.5f),
+                    style = stroke
+                )
+                drawLine(
+                    tint,
+                    androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.5f),
+                    androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.24f),
+                    strokeWidth = 1.8.dp.toPx(),
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                drawLine(
+                    tint,
+                    androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.5f),
+                    androidx.compose.ui.geometry.Offset(w * 0.68f, h * 0.60f),
+                    strokeWidth = 1.8.dp.toPx(),
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
                 )
             }
         }
@@ -149,6 +228,8 @@ private fun HomeScreen(shared: String) {
     var update by remember { mutableStateOf<Update.Info?>(null) }
     var updateState by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(-1) }
+    var ready by remember { mutableStateOf<java.io.File?>(null) }
+    var installNote by remember { mutableStateOf("") }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -272,14 +353,17 @@ private fun HomeScreen(shared: String) {
                 Spacer(Modifier.weight(1f))
                 Text(
                     when {
+                        progress in 0..99 -> "جارٍ التنزيل $progress%"
                         updateState.isNotEmpty() -> updateState
+                        ready != null -> "جاهز"
                         found != null -> "v" + found.version
                         else -> "الإصدار " + BuildConfig.VERSION_NAME
                     },
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (found != null) {
+                if (ready != null) {
+                    val file = ready!!
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
@@ -288,6 +372,23 @@ private fun HomeScreen(shared: String) {
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
+                                installNote = "أندرويد يطلب تأكيد التثبيت."
+                                Update.install(context, file)
+                            }
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text("تثبيت", color = Color.White, fontSize = 15.sp)
+                    }
+                } else if (found != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Tokens.Green)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                enabled = progress !in 0..99
+                            ) {
                                 scope.launch {
                                     progress = 0
                                     updateState = ""
@@ -295,13 +396,17 @@ private fun HomeScreen(shared: String) {
                                         Update.download(context, found.apkUrl) { percent -> progress = percent }
                                     }
                                     progress = -1
-                                    if (file != null) Update.install(context, file) else updateState = "تعذّر التنزيل"
+                                    if (file != null) {
+                                        ready = file
+                                    } else {
+                                        updateState = "تعذّر التنزيل"
+                                    }
                                 }
                             }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            if (progress in 0..99) "$progress%" else "تثبيت",
+                            if (progress in 0..99) "$progress%" else "تنزيل",
                             color = Color.White,
                             fontSize = 15.sp
                         )
@@ -318,6 +423,14 @@ private fun HomeScreen(shared: String) {
                         }
                     }
                 }
+            }
+            if (installNote.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    installNote,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
