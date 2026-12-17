@@ -262,6 +262,48 @@ class DeviceTest {
     }
 
     @Test
+    fun aReelPageIsReadAsADesktopBrowserReadsIt() {
+        val html = """
+            {"video_id":"1831154631431993",
+             "browser_native_sd_url":"https:\/\/video-dfw5-1.xx.fbcdn.net\/o1\/v\/sd.mp4?oe=6B291BCA",
+             "browser_native_hd_url":"https:\/\/video-dfw5-1.xx.fbcdn.net\/o1\/v\/hd.mp4?oe=6B2924C3"}
+        """.trimIndent()
+
+        val reel = Reels.parse(html)!!
+
+        assertEquals("1831154631431993", reel.id)
+        assertEquals(0x6B2924C3L, reel.expiresAt)
+        // The highest quality first, the standard one under it.
+        assertTrue(reel.addresses().first().contains("/hd.mp4"))
+        assertTrue(reel.addresses().last().contains("/sd.mp4"))
+        // A page with no address is not a reel.
+        assertNull(Reels.parse("<html>nothing</html>"))
+    }
+
+    @Test
+    fun aPastedLinkGivesItsReelId() {
+        assertEquals("1831154631431993", Reels.idFromLink("https://www.facebook.com/reel/1831154631431993/"))
+        assertEquals("10153231379946729", Reels.idFromLink("https://www.facebook.com/watch/?v=10153231379946729"))
+        assertEquals("123456789012345", Reels.idFromLink("https://www.facebook.com/someone/videos/123456789012345/"))
+        assertNull(Reels.idFromLink("https://example.com/reel/123456789012345/"))
+        assertNull(Reels.idFromLink(""))
+    }
+
+    @Test
+    fun theFeedNeverShowsTheSameReelTwice() {
+        val queue = ReelQueue(listOf("a1", "b2"))
+
+        assertEquals(0, queue.append(listOf("a1", "b2")))
+        assertEquals(2, queue.append(listOf("c3", "c3", "d4")))
+        assertEquals(listOf("a1", "b2", "c3", "d4"), queue.ids())
+        // Near the end, the pager asks for more.
+        assertTrue(queue.needsMore(2))
+        assertTrue(!queue.needsMore(0))
+        // A re-seed starts from the last one he has not been shown.
+        assertEquals("d4", queue.reseedFrom(2))
+    }
+
+    @Test
     fun aStaleClipIsRefused() {
         assertTrue(Clipboard.isFresh(clipAt = 2_000L, stamp = 1_000L))
         assertTrue(Clipboard.isFresh(clipAt = 1_000L, stamp = 1_000L))
