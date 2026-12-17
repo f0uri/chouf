@@ -1,0 +1,313 @@
+package com.youssef.chouf
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * ريلز: one reel per screen, full bleed, fed by the page each reel is read from.
+ *
+ * The order comes from [ReelQueue], which is what keeps a reel from playing twice. A page carries
+ * between one and six reels, so opening one reel is also how the next few are found: whatever the
+ * page carries that has not been seen is appended behind it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+fun ReelsScreen() {
+    val scope = rememberCoroutineScope()
+    val queue = remember { ReelQueue(ReelSeeds.bundled) }
+    var ids by remember { mutableStateOf(queue.ids()) }
+    val loaded = remember { mutableStateMapOf<String, Reels.Reel>() }
+    var note by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    val pager = rememberPagerState(pageCount = { ids.size })
+
+    suspend fun load(id: String) {
+        if (loaded.containsKey(id)) return
+        val window = withContext(Dispatchers.IO) {
+            runCatching { Reels.fetch(id) }.getOrDefault(emptyList())
+        }
+        if (window.isEmpty()) {
+            note = "تعذّر قراءة هذا الريلز"
+            return
+        }
+        val mine = window.firstOrNull { it.id == id } ?: window.first()
+        loaded[id] = mine
+        if (queue.append(window.map { it.id }) > 0) ids = queue.ids()
+        if (note.isNotEmpty()) note = ""
+    }
+
+    // The reel on screen, and the one after it, so a swipe does not wait for a request.
+    LaunchedEffect(pager.currentPage, ids.size) {
+        ids.getOrNull(pager.currentPage)?.let { load(it) }
+        if (queue.needsMore(pager.currentPage)) {
+            ids.getOrNull(pager.currentPage + 1)?.let { load(it) }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                "ريلز",
+                fontSize = 24.sp,
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Start
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1.4f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0x22FFFFFF))
+            ) {
+                ChoufField(
+                    value = link,
+                    onValueChange = { link = it; note = "" },
+                    placeholder = "الصق رابط ريلز",
+                    dark = true
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Tokens.Red)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = !busy
+                    ) {
+                        val id = Reels.idFromLink(Links.extract(link))
+                        if (id == null) {
+                            note = "ليس رابط ريلز"
+                        } else {
+                            busy = true
+                            scope.launch {
+                                val added = queue.append(listOf(id))
+                                if (added > 0) ids = queue.ids()
+                                val at = queue.ids().indexOf(id)
+                                if (at >= 0) pager.animateScrollToPage(at)
+                                load(id)
+                                link = ""
+                                busy = false
+                            }
+                        }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Text("أضف", color = Color.White, fontSize = 15.sp)
+            }
+        }
+        if (note.isNotEmpty()) {
+            Text(
+                note,
+                fontSize = 13.sp,
+                color = Color(0x99FFFFFF),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (ids.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("لا يوجد ريلز", color = Color(0x99FFFFFF), fontSize = 15.sp)
+            }
+        } else {
+            VerticalPager(
+                state = pager,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1
+            ) { page ->
+                val id = ids.getOrNull(page)
+                val reel = id?.let { loaded[it] }
+                if (reel == null) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("جارٍ التحميل", color = Color(0x99FFFFFF), fontSize = 14.sp)
+                    }
+                } else {
+                    ReelPage(reel = reel, active = page == pager.currentPage)
+                }
+            }
+        }
+    }
+}
+
+/** One reel: the player, the tap that pauses it, and a line that says where it is. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun ReelPage(reel: Reels.Reel, active: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var attempt by remember(reel.id) { mutableStateOf(0) }
+    var urls by remember(reel.id) { mutableStateOf(reel.addresses()) }
+    var playing by remember(reel.id) { mutableStateOf(true) }
+    var failed by remember(reel.id) { mutableStateOf(false) }
+    var progress by remember(reel.id) { mutableStateOf(0f) }
+
+    // The address is signed and expires in a few days, so a failed playback is retried once with
+    // the address read again from the page. A second failure is a failure.
+    LaunchedEffect(attempt) {
+        if (attempt == 0) return@LaunchedEffect
+        val fresh = withContext(Dispatchers.IO) {
+            runCatching { Reels.fetch(reel.id) }.getOrDefault(emptyList())
+        }.firstOrNull { it.id == reel.id } ?: withContext(Dispatchers.IO) {
+            runCatching { Reels.fetch(reel.id) }.getOrDefault(emptyList())
+        }.firstOrNull()
+        if (fresh != null && fresh.addresses().isNotEmpty()) {
+            urls = fresh.addresses()
+        } else {
+            failed = true
+        }
+    }
+
+    val player = remember(reel.id, attempt, urls) {
+        if (urls.isEmpty()) null else ExoPlayer.Builder(context)
+            .setLoadControl(Media.loadControl())
+            .build()
+            .apply {
+                setMediaSource(Media.source(urls.first()))
+                prepare()
+                playWhenReady = active && playing
+            }
+    }
+
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                if (attempt == 0) attempt = 1 else failed = true
+            }
+        }
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
+    }
+
+    LaunchedEffect(player, active, playing) {
+        if (player == null) return@LaunchedEffect
+        player.playWhenReady = active && playing
+        if (active && playing) player.play() else player.pause()
+    }
+
+    LaunchedEffect(player, active) {
+        if (player == null) return@LaunchedEffect
+        while (active) {
+            val total = player.duration
+            progress = if (total > 0) (player.currentPosition.toFloat() / total).coerceIn(0f, 1f) else 0f
+            delay(250)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { playing = !playing }
+    ) {
+        if (player != null) {
+            AndroidView(
+                factory = { view ->
+                    PlayerView(view).apply {
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        setShutterBackgroundColor(android.graphics.Color.BLACK)
+                        this.player = player
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (!playing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(40.dp))
+                    .background(Color(0x66000000))
+                    .padding(horizontal = 26.dp, vertical = 20.dp)
+            ) {
+                Text("تشغيل", color = Color.White, fontSize = 17.sp)
+            }
+        }
+
+        if (failed) {
+            Text(
+                "تعذّر تشغيل هذا الريلز",
+                color = Color.White,
+                fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(Color(0x33FFFFFF))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .height(2.dp)
+                    .background(Tokens.Red)
+            )
+        }
+    }
+}

@@ -172,96 +172,6 @@ class DeviceTest {
     }
 
     @Test
-    fun theShareSheetRowIsRecognisedInBothLanguages() {
-        assertTrue(ShareLinks.isCopyLabel("نسخ الرابط"))
-        assertTrue(ShareLinks.isCopyLabel("Copy link"))
-        assertTrue(ShareLinks.isCopyLabel("COPY LINK"))
-        assertTrue(!ShareLinks.isCopyLabel("مشاركة"))
-        assertTrue(!ShareLinks.isCopyLabel(null))
-    }
-
-    @Test
-    fun anOrdinaryCopyDoesNothing() {
-        // A bare "copy" row scores nothing at all, wherever it is.
-        assertEquals(0, ShareSheet.score("نسخ", null))
-        assertEquals(0, ShareSheet.score("copy", "com.facebook.lite:id/some_row"))
-        assertTrue(!ShareSheet.shouldClick(0))
-        // The exact label is the gate, and only the exact label.
-        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("نسخ الرابط", null))
-        assertTrue(ShareSheet.shouldClick(ShareSheet.SCORE_EXACT_LABEL))
-        assertTrue(!ShareSheet.shouldClick(ShareSheet.SCORE_RESOURCE_ID))
-    }
-
-    @Test
-    fun theOtherRowsInFacebookLitesSheetScoreNothing() {
-        assertEquals(0, ShareSheet.score("مشاركة على الموجز", null))
-        assertEquals(0, ShareSheet.score("حالة واتساب", null))
-        assertEquals(0, ShareSheet.score("الرسائل", null))
-        assertEquals(0, ShareSheet.score("واتساب", null))
-        assertEquals(0, ShareSheet.score("instagram", null))
-        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("نسخ الرابط", null))
-        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("Copy link", null))
-    }
-
-    @Test
-    fun theEnglishSheetClicksOnlyCopyLink() {
-        // His blue app is in English: these are the rows on that sheet, and one of them is ours.
-        assertEquals(ShareSheet.SCORE_EXACT_LABEL, ShareSheet.score("Copy link", null))
-        listOf("Share now", "Feed", "Public", "Meta AI", "WhatsApp", "Messenger", "Group")
-            .forEach { assertEquals(0, ShareSheet.score(it, null)) }
-        assertTrue(!ShareSheet.shouldClick(0))
-    }
-
-    @Test
-    fun theDumpSaysWhatTheServiceActuallySaw() {
-        val samples = listOf(
-            Diagnostics.Sample("نسخ الرابط", "com.facebook.lite:id/copy_link"),
-            Diagnostics.Sample("مشاركة على الموجز", null),
-            Diagnostics.Sample("هذا النص طويل جدًا ويجب أن يُقطع", null),
-            Diagnostics.Sample("رابع لا يظهر", null)
-        )
-        val text = Diagnostics.format(
-            "com.facebook.lite",
-            listOf("تطبيق: نقر", "لوحة: لا"),
-            42,
-            samples,
-            clickable = true
-        )
-
-        assertTrue(text.startsWith("com.facebook.lite"))
-        assertTrue(text.contains("نافذة: تطبيق: نقر"))
-        assertTrue(text.contains("نافذة: لوحة: لا"))
-        assertTrue(text.contains("عُقد: 42"))
-        // Three samples at most, each cut to twenty characters.
-        assertTrue(text.contains("نسخ الرابط | copy_link"))
-        assertTrue(text.contains("مشاركة على الموجز"))
-        assertTrue(text.contains("هذا النص طويل جدًا و"))
-        assertTrue(!text.contains("هذا النص طويل جدًا ويجب"))
-        assertTrue(!text.contains("رابع لا يظهر"))
-        assertTrue(text.endsWith("قابل للنقر: نعم"))
-        assertTrue(
-            Diagnostics.format("com.facebook.katana", emptyList(), 3, emptyList(), false)
-                .endsWith("قابل للنقر: لا")
-        )
-    }
-
-    @Test
-    fun theTaughtPointIsKeptAsAFractionOfTheScreen() {
-        val spot = CopyPoint.normalize(540f, 1200f, 1080, 2400)!!
-        assertEquals(0.5f, spot.x, 0.0001f)
-        assertEquals(0.5f, spot.y, 0.0001f)
-        // The same fraction on another screen size lands in the same relative place.
-        val point = CopyPoint.denormalize(spot, 720, 1600)
-        assertEquals(360f, point.x, 0.01f)
-        assertEquals(800f, point.y, 0.01f)
-        // A tap outside the screen is not a point.
-        assertNull(CopyPoint.normalize(-5f, 10f, 1080, 2400))
-        assertNull(CopyPoint.normalize(10f, 10f, 0, 0))
-        // Each app keeps its own.
-        assertEquals("point_com.facebook.lite", CopyPoint.key("com.facebook.lite"))
-    }
-
-    @Test
     fun aReelPageIsReadAsADesktopBrowserReadsIt() {
         val html = """
             {"video_id":"1831154631431993",
@@ -327,14 +237,6 @@ class DeviceTest {
     }
 
     @Test
-    fun aStaleClipIsRefused() {
-        assertTrue(Clipboard.isFresh(clipAt = 2_000L, stamp = 1_000L))
-        assertTrue(Clipboard.isFresh(clipAt = 1_000L, stamp = 1_000L))
-        assertTrue(!Clipboard.isFresh(clipAt = 900L, stamp = 1_000L))
-        assertTrue(!Clipboard.isFresh(clipAt = 0L, stamp = 1_000L))
-    }
-
-    @Test
     fun aHostIsAllowedOnlyWhenItIsParsedAndExact() {
         assertTrue(ShareLinks.isAllowed("https://www.facebook.com/reel/1/"))
         assertTrue(ShareLinks.isAllowed("https://m.facebook.com/watch/?v=1"))
@@ -355,21 +257,6 @@ class DeviceTest {
             "https://www.facebook.com/reel/1831154631431993/",
             ShareLinks.linkFromClip("شاهد هذا الريل https://www.facebook.com/reel/1831154631431993/")
         )
-    }
-
-    @Test
-    fun onlyTheThreeHostsComeBackFromTheClipboard() {
-        assertEquals(
-            "https://www.facebook.com/reel/1/",
-            ShareLinks.linkFromClip("نسخ: https://www.facebook.com/reel/1/")
-        )
-        assertEquals("https://fb.watch/abc/", ShareLinks.linkFromClip("https://fb.watch/abc/"))
-        assertEquals(
-            "https://www.instagram.com/reel/xyz/",
-            ShareLinks.linkFromClip("https://www.instagram.com/reel/xyz/")
-        )
-        assertNull(ShareLinks.linkFromClip("https://example.com/v/1"))
-        assertNull(ShareLinks.linkFromClip(""))
     }
 
     @Test

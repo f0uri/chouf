@@ -41,40 +41,15 @@ object Settings {
 
     fun isConfigured(context: Context): Boolean = looksUsable(workerBase(context))
 
-    private const val KEY_GLASS = "glass_wanted"
     private const val KEY_STREAM = "last_stream"
     private const val KEY_ALT = "last_alt"
     private const val KEY_LINK = "last_link"
-
-    /** The bubble is the switch for the layer over other apps. */
-    fun glassWanted(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_GLASS, false)
-
-    fun setGlassWanted(context: Context, wanted: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_GLASS, wanted)
-            .apply()
-    }
 
     fun lastStream(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_STREAM, "").orEmpty()
 
     fun lastAlt(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ALT, "").orEmpty()
-
-    private const val KEY_SHARE_PACKAGE = "last_share_package"
-
-    fun lastSharePackage(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_SHARE_PACKAGE, "").orEmpty()
-
-    fun setLastSharePackage(context: Context, packageName: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_SHARE_PACKAGE, packageName)
-            .apply()
-    }
 
     fun lastLink(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LINK, "").orEmpty()
