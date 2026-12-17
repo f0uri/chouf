@@ -37,7 +37,7 @@ jobs:
       # Unit tests are the gate: the Worker's two answers, the link shapes and the address
       # rules. No network, no device.
       - name: Run unit tests (no network, no device)
-        run: ./gradlew testReleaseUnitTest --stacktrace
+        run: ./gradlew testDebugUnitTest --stacktrace
 
       # Lint is a hard gate, and its report is printed on failure because the HTML report on the
       # runner is not uploaded anywhere.
