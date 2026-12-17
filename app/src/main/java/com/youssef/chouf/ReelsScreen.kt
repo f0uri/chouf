@@ -219,7 +219,7 @@ fun ReelsScreen(seeded: List<String>? = null) {
                         Text("جارٍ التحميل", color = Color(0x99FFFFFF), fontSize = 14.sp)
                     }
                 } else {
-                    ReelPage(reel = reel, active = page == pager.currentPage)
+                    ReelPage(reel = reel, active = page == pager.currentPage, backdrop = backdrop)
                 }
             }
         }
@@ -229,7 +229,7 @@ fun ReelsScreen(seeded: List<String>? = null) {
 /** One reel: the player, the tap that pauses it, and a line that says where it is. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun ReelPage(reel: Reels.Reel, active: Boolean) {
+private fun ReelPage(reel: Reels.Reel, active: Boolean, backdrop: com.kyant.backdrop.Backdrop) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var urls by remember(reel.id) { mutableStateOf(reel.addresses()) }
