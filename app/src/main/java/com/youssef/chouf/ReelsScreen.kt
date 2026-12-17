@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -210,6 +211,9 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
     var playing by remember(reel.id) { mutableStateOf(true) }
     var failed by remember(reel.id) { mutableStateOf(false) }
     var progress by remember(reel.id) { mutableStateOf(0f) }
+    var position by remember(reel.id) { mutableStateOf(0L) }
+    var duration by remember(reel.id) { mutableStateOf(0L) }
+    var speed by remember(reel.id) { mutableStateOf(1f) }
 
     // The address is signed and expires in a few days, so a failed playback is retried once with
     // the address read again from the page. A second failure is a failure.
@@ -262,7 +266,9 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
         if (player == null) return@LaunchedEffect
         while (active) {
             val total = player.duration
-            progress = if (total > 0) (player.currentPosition.toFloat() / total).coerceIn(0f, 1f) else 0f
+            position = player.currentPosition.coerceAtLeast(0L)
+            duration = total.coerceAtLeast(0L)
+            progress = if (total > 0) (position.toFloat() / total).coerceIn(0f, 1f) else 0f
             delay(250)
         }
     }
@@ -311,19 +317,125 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
             )
         }
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(Color(0x33FFFFFF))
+        ReelControls(
+            progress = progress,
+            position = position,
+            duration = duration,
+            playing = playing,
+            speed = speed,
+            onPlay = { playing = !playing },
+            onSeek = { by -> player?.let { it.seekTo((it.currentPosition + by).coerceIn(0L, it.duration)) } },
+            onSpeed = {
+                val next = when (speed) {
+                    1f -> 1.5f
+                    1.5f -> 2f
+                    2f -> 0.5f
+                    else -> 1f
+                }
+                speed = next
+                player?.setPlaybackSpeed(next)
+            },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp)
+        )
+    }
+}
+
+/**
+ * The glass bar under a reel, drawn from the comp: the red progress line with its dot above one
+ * row that reads, right to left, the play button, ten seconds forward, ten back, the speed, and
+ * the time.
+ */
+@Composable
+private fun ReelControls(
+    progress: Float,
+    position: Long,
+    duration: Long,
+    playing: Boolean,
+    speed: Float,
+    onPlay: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onSpeed: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xD90B0B0B))
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        androidx.compose.foundation.Canvas(
+            modifier = Modifier.fillMaxWidth().height(10.dp)
+        ) {
+            val y = size.height / 2f
+            val radius = 5.dp.toPx()
+            val track = Color(0x4DFFFFFF)
+            val done = Color(0xFFFA2D48)
+            // The line runs right to left, the way the row under it reads.
+            drawLine(track, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 2.dp.toPx())
+            val head = size.width * (1f - progress.coerceIn(0f, 1f))
+            drawLine(done, androidx.compose.ui.geometry.Offset(head, y), androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 2.dp.toPx())
+            drawCircle(done, radius = radius, center = androidx.compose.ui.geometry.Offset(head, y))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .height(2.dp)
-                    .background(Tokens.Red)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPlay() }
+                    .padding(2.dp)
+            ) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.width(20.dp).height(20.dp)) {
+                    val ink = Color.White
+                    if (playing) {
+                        drawRect(ink, size = androidx.compose.ui.geometry.Size(size.width * 0.3f, size.height))
+                        drawRect(ink, topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.7f, 0f), size = androidx.compose.ui.geometry.Size(size.width * 0.3f, size.height))
+                    } else {
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(0f, 0f)
+                            lineTo(size.width, size.height / 2f)
+                            lineTo(0f, size.height)
+                            close()
+                        }
+                        drawPath(path, ink)
+                    }
+                }
+            }
+            ControlText("10»") { onSeek(10_000L) }
+            ControlText("«10") { onSeek(-10_000L) }
+            ControlText(if (speed == speed.toInt().toFloat()) "${speed.toInt()}×" else "${speed}×") { onSpeed() }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = clock(position) + " / " + clock(duration),
+                fontSize = 14.sp,
+                color = Color(0xCCFFFFFF)
             )
         }
     }
+}
+
+/** One label in the control row: a target, and nothing that ripples. */
+@Composable
+private fun ControlText(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        fontSize = 15.sp,
+        color = Color.White,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+    )
+}
+
+/** Seconds as the comp writes them: one minute and fifteen seconds is 1:15. */
+private fun clock(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0L) / 1000
+    val minutes = safe / 60
+    val rest = safe % 60
+    return minutes.toString() + ":" + (if (rest < 10) "0" else "") + rest
 }
