@@ -6,6 +6,10 @@ package com.youssef.chouf
  * The distinction is not cosmetic: a page video resolves to an address the player can play, and a
  * reel does not, so the app says which path it took instead of failing quietly. The reel shapes are
  * the ones the contract names: /reel/, /share/r/ and fb.watch/r.
+ *
+ * /share/v/ is the fourth: Facebook hands it out from the same button, and it answers a page with
+ * nothing in it. The identical address with `r` in place of `v` is the one that resolves, so the
+ * shape is recognised here and offered as a second attempt rather than rewritten behind his back.
  */
 enum class LinkKind { PAGE, REEL, UNKNOWN }
 
@@ -22,10 +26,37 @@ object Links {
             text.contains("fb.watch/r")
     }
 
+    private val SHARE_VIDEO = Regex("""/share/v/""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The same share link with the segment that resolves, or null when it is not that shape.
+     *
+     * Nothing else is ever rewritten: the id, the host, the query and the trailing slash stay
+     * exactly as they arrived, and only the one segment changes.
+     */
+    fun shareToReel(link: String): String? {
+        val text = link.trim()
+        val match = SHARE_VIDEO.find(text) ?: return null
+        return text.substring(0, match.range.first) + "/share/r/" + text.substring(match.range.last + 1)
+    }
+
+    /**
+     * The addresses to try, in order.
+     *
+     * What he pasted always comes first: a share link may resolve as it stands, and the app does
+     * not assume it knows better. The rewritten one is added only for /share/v/, and only as a
+     * second attempt.
+     */
+    fun attempts(link: String): List<String> {
+        val first = link.trim()
+        val rewritten = shareToReel(first) ?: return listOf(first)
+        return listOf(first, rewritten)
+    }
+
     fun classify(link: String): LinkKind {
         val text = link.trim()
         if (text.isEmpty()) return LinkKind.UNKNOWN
-        if (isReel(text)) return LinkKind.REEL
+        if (isReel(text) || shareToReel(text) != null) return LinkKind.REEL
         if (PAGE.containsMatchIn(text)) return LinkKind.PAGE
         return LinkKind.UNKNOWN
     }

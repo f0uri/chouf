@@ -84,7 +84,23 @@ object Resolve {
         )
     }
 
+    /**
+     * The link resolved, trying the shapes Facebook hands out in the order that costs least.
+     *
+     * A /share/v/ link is tried exactly as he pasted it, and the rewritten shape is tried once
+     * more only when that page was reached and carried no address: a dead connection is not worth
+     * a second shape, and when the retry fails too the answer he sees is the one for his own link.
+     */
     fun link(context: Context, link: String): WorkerAnswer {
+        val order = Links.attempts(link)
+        val first = one(context, order.first())
+        val worthRetry = order.size > 1 && first.stream.isBlank() && first.reason != "network"
+        if (!worthRetry) return first
+        val second = one(context, order[1])
+        return if (second.ok) second else first
+    }
+
+    private fun one(context: Context, link: String): WorkerAnswer {
         reel(link)?.let { return it }
         val onDevice = Device.resolve(link)
         if (onDevice.ok) return onDevice
