@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Read to tell Wi-Fi from mobile data: only the archive harvest waits for Wi-Fi. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The update installs from inside the app, which is what this permission is for. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
