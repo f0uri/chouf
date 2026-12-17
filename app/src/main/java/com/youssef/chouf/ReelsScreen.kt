@@ -59,11 +59,13 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalFoundationApi::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun ReelsScreen() {
+fun ReelsScreen(seeded: List<String>? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     remember { ReelPool.seed(context); true }
-    val queue = remember { ReelQueue(ReelPool.take(context, 30)) }
+    // Null is the live feed: thirty ids from the pool, refilled as he swipes. A list is that
+    // exact set, which is how the screenshot test renders this screen without a network.
+    val queue = remember { ReelQueue(seeded ?: ReelPool.take(context, 30)) }
     var ids by remember { mutableStateOf(queue.ids()) }
     val loaded = remember { mutableStateMapOf<String, Reels.Reel>() }
     var note by remember { mutableStateOf("") }
@@ -96,6 +98,7 @@ fun ReelsScreen() {
     // The archive is asked once, behind the pager, and only when there is little left to play.
     // It is slow and sometimes offline, so nothing on screen waits for it.
     LaunchedEffect(Unit) {
+        if (seeded != null) return@LaunchedEffect
         if (!ReelPool.low(context)) return@LaunchedEffect
         // On his data the archive waits for Wi-Fi, unless the pool is empty - then the tab would
         // be dead on data, which is worse than the megabytes.

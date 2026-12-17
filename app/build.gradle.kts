@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 import java.util.Properties
@@ -90,6 +91,10 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "2g"
+                it.jvmArgs("-XX:MaxMetaspaceSize=1g")
+            }
         }
     }
 
@@ -115,6 +120,8 @@ dependencies {
     implementation(libs.material3)
     implementation(libs.backdrop)
     debugImplementation(libs.ui.tooling)
+    // Without this the Robolectric tests cannot resolve the activity they render into.
+    debugImplementation(libs.ui.test.manifest)
 
     implementation(libs.okhttp)
     implementation(libs.coroutines.core)
@@ -128,5 +135,16 @@ dependencies {
     implementation(libs.media3.ui)
 
     testImplementation(libs.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     testImplementation(libs.coroutines.core)
+}
+
+// Without this the capture call returns silently and writes nothing.
+tasks.withType<Test>().configureEach {
+    systemProperty("roborazzi.test.record", "true")
 }

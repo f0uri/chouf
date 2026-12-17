@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
@@ -77,7 +78,7 @@ class MainActivity : ComponentActivity() {
  * one thing on it that never moves.
  */
 @Composable
-private fun ChoufApp(shared: String) {
+internal fun ChoufApp(shared: String = "") {
     var tab by remember { mutableStateOf(0) }
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(modifier = Modifier.weight(1f)) {
@@ -96,7 +97,7 @@ private fun ChoufApp(shared: String) {
  * accent inside a soft pill, and nothing that ripples.
  */
 @Composable
-private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
+internal fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
     val labels = listOf("الرئيسية", "ريلز", "آخر ما شفت")
     val onBar = androidx.compose.foundation.isSystemInDarkTheme()
     Row(
@@ -123,6 +124,7 @@ private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
                             Color.Transparent
                         }
                     )
+                    .testTag("tab_" + index)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -216,7 +218,7 @@ private fun TabIcon(index: Int, tint: Color) {
  * returning the screen to the state it was in.
  */
 @Composable
-private fun HomeScreen(shared: String) {
+internal fun HomeScreen(shared: String = "") {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -448,7 +450,7 @@ private fun HomeScreen(shared: String) {
 
 /** آخر ما شفت: the same list as the home screen, with the whole screen to itself. */
 @Composable
-private fun RecentScreen() {
+internal fun RecentScreen() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
