@@ -7,9 +7,10 @@ package com.youssef.chouf
  * reel does not, so the app says which path it took instead of failing quietly. The reel shapes are
  * the ones the contract names: /reel/, /share/r/ and fb.watch/r.
  *
- * /share/v/ is the fourth: Facebook hands it out from the same button, and it answers a page with
- * nothing in it. The identical address with `r` in place of `v` is the one that resolves, so the
- * shape is recognised here and offered as a second attempt rather than rewritten behind his back.
+ * /share/v/ is the fourth. It is a real shape from the same button, and on the phone he uses it
+ * only resolved once the segment was changed to `r`. What it answers is not something this file can
+ * know, so the shape is recognised and the rewritten address is offered as a second attempt rather
+ * than substituted: the link he pasted is always the one tried first.
  */
 enum class LinkKind { PAGE, REEL, UNKNOWN }
 
