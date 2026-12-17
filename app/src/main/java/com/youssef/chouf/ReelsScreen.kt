@@ -44,6 +44,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,7 +124,18 @@ fun ReelsScreen(seeded: List<String>? = null) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+    val backdrop = rememberLayerBackdrop {
+        drawRect(Color.Black)
+        drawContent()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .statusBarsPadding()
+            .layerBackdrop(backdrop)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -206,7 +219,7 @@ fun ReelsScreen(seeded: List<String>? = null) {
                         Text("جارٍ التحميل", color = Color(0x99FFFFFF), fontSize = 14.sp)
                     }
                 } else {
-                    ReelPage(reel = reel, active = page == pager.currentPage)
+                    ReelPage(reel = reel, active = page == pager.currentPage, backdrop = backdrop)
                 }
             }
         }
@@ -216,11 +229,11 @@ fun ReelsScreen(seeded: List<String>? = null) {
 /** One reel: the player, the tap that pauses it, and a line that says where it is. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun ReelPage(reel: Reels.Reel, active: Boolean) {
+private fun ReelPage(reel: Reels.Reel, active: Boolean, backdrop: com.kyant.backdrop.Backdrop) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var attempt by remember(reel.id) { mutableStateOf(0) }
     var urls by remember(reel.id) { mutableStateOf(reel.addresses()) }
+    var chain by remember(reel.id) { mutableStateOf(ReelPlayback(reel.addresses())) }
     var playing by remember(reel.id) { mutableStateOf(true) }
     var failed by remember(reel.id) { mutableStateOf(false) }
     var progress by remember(reel.id) { mutableStateOf(0f) }
@@ -228,23 +241,34 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
     var duration by remember(reel.id) { mutableStateOf(0L) }
     var speed by remember(reel.id) { mutableStateOf(1f) }
 
-    // The address is signed and expires in a few days, so a failed playback is retried once with
-    // the address read again from the page. A second failure is a failure.
-    LaunchedEffect(attempt) {
-        if (attempt == 0) return@LaunchedEffect
-        val fresh = withContext(Dispatchers.IO) {
-            runCatching { Reels.fetch(reel.id) }.getOrDefault(emptyList())
-        }.firstOrNull { it.id == reel.id } ?: withContext(Dispatchers.IO) {
-            runCatching { Reels.fetch(reel.id) }.getOrDefault(emptyList())
-        }.firstOrNull()
-        if (fresh != null && fresh.addresses().isNotEmpty()) {
-            urls = fresh.addresses()
-        } else {
-            failed = true
+    /**
+     * One step down the chain: the next address, the page read again, or the end.
+     *
+     * The high address is not always a codec this phone decodes, so the standard one is a real
+     * path and not a decoration - and the page is only read again once all of them have failed.
+     */
+    suspend fun step(next: ReelPlayback.Step) {
+        when (next) {
+            is ReelPlayback.Step.Play -> {
+                android.util.Log.i("Chouf", "reel " + reel.id + " -> address " + chain.index + " of " + chain.size())
+                urls = listOf(next.url)
+            }
+            ReelPlayback.Step.Refetch -> {
+                android.util.Log.i("Chouf", "reel " + reel.id + " -> every address failed, reading the page again")
+                val fresh = withContext(Dispatchers.IO) {
+                    runCatching { Reels.fetch(reel.id) }.getOrDefault(emptyList())
+                }.firstOrNull { it.id == reel.id }
+                val after = chain.refreshed(fresh?.addresses().orEmpty())
+                step(after)
+            }
+            ReelPlayback.Step.GiveUp -> {
+                android.util.Log.i("Chouf", "reel " + reel.id + " -> nothing plays")
+                failed = true
+            }
         }
     }
 
-    val player = remember(reel.id, attempt, urls) {
+    val player = remember(reel.id, urls) {
         if (urls.isEmpty()) null else ExoPlayer.Builder(context)
             .setLoadControl(Media.loadControl())
             .build()
@@ -262,7 +286,7 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (attempt == 0) attempt = 1 else failed = true
+                scope.launch { step(chain.failed()) }
             }
         }
         player?.addListener(listener)
@@ -331,6 +355,7 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
         }
 
         ReelControls(
+            backdrop = backdrop,
             progress = progress,
             position = position,
             duration = duration,
@@ -360,6 +385,7 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
  */
 @Composable
 private fun ReelControls(
+    backdrop: com.kyant.backdrop.Backdrop,
     progress: Float,
     position: Long,
     duration: Long,
@@ -370,11 +396,17 @@ private fun ReelControls(
     onSpeed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val effects = Glass.EffectsEnabled.current
+    val fill = if (effects) Color(0x520B0B0B) else Color(0xF20B0B0B)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xD90B0B0B))
+            .glassSurface(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(24.dp),
+                effects = effects,
+                blurRadius = 18.dp
+            ) { drawRect(fill) }
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         androidx.compose.foundation.Canvas(

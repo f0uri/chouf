@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
@@ -80,15 +82,36 @@ class MainActivity : ComponentActivity() {
 @Composable
 internal fun ChoufApp(shared: String = "") {
     var tab by remember { mutableStateOf(0) }
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(modifier = Modifier.weight(1f)) {
-            when (tab) {
-                0 -> HomeScreen(shared)
-                1 -> ReelsScreen()
-                else -> RecentScreen()
-            }
+    val page = MaterialTheme.colorScheme.background
+    Box(modifier = Modifier.fillMaxSize().background(page)) {
+        // The content is what the bar samples. It is drawn into a layer, and the bar floats over
+        // it: the content never gets the effect itself, which is the rule the comps and the skill
+        // both hold to.
+        val backdrop = rememberLayerBackdrop {
+            drawRect(page)
+            drawContent()
         }
-        TabBar(selected = tab, onSelect = { tab = it })
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                when (tab) {
+                    0 -> HomeScreen(shared)
+                    1 -> ReelsScreen()
+                    else -> RecentScreen()
+                }
+            }
+            // Room for the bar to float over the content rather than push it.
+            Spacer(Modifier.height(96.dp))
+        }
+        TabBar(
+            selected = tab,
+            onSelect = { tab = it },
+            backdrop = backdrop,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 
@@ -97,16 +120,22 @@ internal fun ChoufApp(shared: String = "") {
  * accent inside a soft pill, and nothing that ripples.
  */
 @Composable
-internal fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
+internal fun TabBar(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    backdrop: com.kyant.backdrop.Backdrop,
+    modifier: Modifier = Modifier
+) {
     val labels = listOf("الرئيسية", "ريلز", "آخر ما شفت")
-    val onBar = androidx.compose.foundation.isSystemInDarkTheme()
+    val shape = RoundedCornerShape(28.dp)
+    val effects = Glass.EffectsEnabled.current
+    val tint = if (effects) Glass.tint() else Glass.solidTint()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .glassSurface(backdrop = backdrop, shape = shape, effects = effects) { drawRect(tint) }
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -117,13 +146,7 @@ internal fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        if (chosen) {
-                            if (onBar) Color(0x1FFFFFFF) else Color(0x0F000000)
-                        } else {
-                            Color.Transparent
-                        }
-                    )
+                    .background(if (chosen) Glass.selectedPill() else Color.Transparent)
                     .testTag("tab_" + index)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
