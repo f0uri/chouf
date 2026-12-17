@@ -60,30 +60,29 @@ fun ChoufField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dark: Boolean = false
 ) {
+    val ink = if (dark) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface
+    val hint = if (dark) androidx.compose.ui.graphics.Color(0x99FFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant
     androidx.compose.foundation.text.BasicTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(
-            fontSize = 15.sp,
-            color = MaterialTheme.colorScheme.onSurface
-        ),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, color = ink),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(Tokens.Red),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(
+                if (dark) androidx.compose.ui.graphics.Color(0x22FFFFFF)
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
             .padding(horizontal = 14.dp, vertical = 14.dp),
         decorationBox = { inner ->
             Box {
                 if (value.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text(text = placeholder, fontSize = 15.sp, color = hint)
                 }
                 inner()
             }

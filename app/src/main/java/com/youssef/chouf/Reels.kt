@@ -47,6 +47,34 @@ object Reels {
         return null
     }
 
+    /**
+     * The reels a page carries, read with the client the page answers.
+     *
+     * This is the one request in the app that asks as a desktop browser: a mobile client is sent
+     * away with nothing, and the same page read as Chrome carries every address in it. Blocking;
+     * call it off the main thread.
+     */
+    fun fetch(id: String): List<Reel> {
+        if (id.isBlank()) return emptyList()
+        val request = okhttp3.Request.Builder()
+            .url(reelUrl(id))
+            .header("User-Agent", Ua.DESKTOP)
+            .header(
+                "Accept",
+                "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            )
+            .header("Sec-Fetch-Site", "none")
+            .header("Sec-Fetch-Mode", "navigate")
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .build()
+        return runCatching {
+            Http.media.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use emptyList()
+                window(response.body?.string())
+            }
+        }.getOrDefault(emptyList())
+    }
+
     /** The reel in a page, or null when the page carries no media address. */
     fun parse(html: String?, fallbackId: String = ""): Reel? {
         if (html.isNullOrBlank()) return null

@@ -22,11 +22,6 @@ object Play {
 
     fun player(context: Context, stream: String, title: String, link: String = "", alt: String = "") {
         Settings.setLastStream(context, stream, alt)
-        if (Settings.glassWanted(context)) {
-            // The switch is on: the video plays over whatever he is looking at, not in our screen.
-            BubbleService.startGlass(context, stream, alt)
-            return
-        }
         val intent = Intent(context, PlayerActivity::class.java)
             .putStringArrayListExtra(PlayerActivity.EXTRA_URLS, ArrayList(candidates(stream, alt)))
             .putExtra(PlayerActivity.EXTRA_TITLE, title)

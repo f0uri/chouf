@@ -83,16 +83,6 @@ class PlayerActivity : ComponentActivity() {
             }
         }
     }
-
-    override fun onStart() {
-        super.onStart()
-        BubbleService.setPlayerVisible(true)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        BubbleService.setPlayerVisible(false)
-    }
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
