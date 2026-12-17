@@ -22,10 +22,31 @@ object Resolve {
      */
     fun reel(link: String): WorkerAnswer? {
         val id = ReelRoute.idFor(link) ?: return null
+        Diag.start()
+        Diag.step("بدأ")
         val window = runCatching { Reels.fetch(id) }.getOrDefault(emptyList())
+        Diag.step("قراءة الصفحة")
         val reel = window.firstOrNull { it.id == id } ?: window.firstOrNull() ?: return null
         val stream = reel.hd.ifBlank { reel.sd }
         if (stream.isBlank()) return null
+        Diag.step("استخراج العنوان")
+        Diag.url = stream
+        // The first byte is measured here, before the player is opened: if this request fails, the
+        // diagnostics say so instead of the player showing a black screen with no explanation.
+        runCatching {
+            val request = okhttp3.Request.Builder()
+                .url(stream)
+                .header("Range", "bytes=0-1023")
+                .header("User-Agent", Ua.FB)
+                .header("Referer", Ua.REFERER)
+                .build()
+            Http.media.newCall(request).execute().use { response ->
+                Diag.status = response.code
+                Diag.contentType = response.header("Content-Type").orEmpty()
+                response.body?.close()
+            }
+        }
+        Diag.step("أول بايت")
         return WorkerAnswer(ok = true, stream = stream, alt = reel.sd, kind = "reel", title = "ريلز")
     }
 
