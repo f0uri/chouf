@@ -2,6 +2,7 @@ package com.youssef.chouf
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,8 +27,43 @@ class LinksTest {
     }
 
     @Test
-    fun aShareLinkIsNotAssumedToBeAPage() {
-        assertEquals(LinkKind.UNKNOWN, Links.classify("https://www.facebook.com/share/v/18u9rEiAdR/"))
+    fun bothShareShapesAreReelsAndNeitherIsAPage() {
+        assertEquals(LinkKind.REEL, Links.classify("https://www.facebook.com/share/r/18u9rEiAdR/"))
+        assertEquals(LinkKind.REEL, Links.classify("https://www.facebook.com/share/v/1MZseinjyU/"))
+        assertEquals(LinkKind.REEL, Links.classify("https://www.facebook.com/share/V/1MZseinjyU/"))
+    }
+
+    @Test
+    fun theShareVideoShapeIsTriedAsHePastedItAndThenRewritten() {
+        val link = "https://www.facebook.com/share/v/1MZseinjyU/"
+        assertEquals(
+            listOf(link, "https://www.facebook.com/share/r/1MZseinjyU/"),
+            Links.attempts(link)
+        )
+    }
+
+    @Test
+    fun theShareReelShapeIsTriedOnce() {
+        val link = "https://www.facebook.com/share/r/18u9rEiAdR/"
+        assertEquals(listOf(link), Links.attempts(link))
+        assertNull(Links.shareToReel(link))
+    }
+
+    @Test
+    fun onlyTheSegmentChangesAndEverythingElseStays() {
+        assertEquals(
+            "https://m.facebook.com/share/r/1MZseinjyU/?ref=share",
+            Links.shareToReel("https://m.facebook.com/share/v/1MZseinjyU/?ref=share")
+        )
+    }
+
+    @Test
+    fun anyOtherShapeIsTriedOnce() {
+        assertEquals(
+            listOf("https://www.facebook.com/reel/1831154631431993/"),
+            Links.attempts("https://www.facebook.com/reel/1831154631431993/")
+        )
+        assertEquals(listOf("https://fb.watch/abc/"), Links.attempts("https://fb.watch/abc/"))
     }
 
     @Test
