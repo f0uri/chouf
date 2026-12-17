@@ -10,10 +10,17 @@ class ReelRouteTest {
     @Test
     fun aReelLinkGoesToTheScraperWithItsOwnId() {
         assertEquals("682865820350105", ReelRoute.idFor("https://www.facebook.com/reel/682865820350105/"))
-        assertEquals("10153231379946729", ReelRoute.idFor("https://www.facebook.com/watch/?v=10153231379946729"))
-        assertEquals("123456789012345", ReelRoute.idFor("https://www.facebook.com/someone/videos/123456789012345/"))
+        assertEquals("682865820350105", ReelRoute.idFor("https://www.facebook.com/reels/682865820350105"))
         // The link as it arrives from a share sheet, with words around it.
         assertEquals("682865820350105", ReelRoute.idFor("شوف هذا https://www.facebook.com/reel/682865820350105/ رائع"))
+    }
+
+    @Test
+    fun aPageVideoKeepsThePagePath() {
+        // A /videos/ or /watch/ link is a page video, not a reel: it resolves through the page,
+        // which is the path that works for it. Sending it to the scraper would be a substitute.
+        assertNull(ReelRoute.idFor("https://www.facebook.com/watch/?v=10153231379946729"))
+        assertNull(ReelRoute.idFor("https://www.facebook.com/someone/videos/123456789012345/"))
     }
 
     @Test
