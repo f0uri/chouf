@@ -25,7 +25,11 @@ val hasReleaseSigning: Boolean = releaseKeystorePath != null && releaseStorePass
 
 android {
     namespace = "com.youssef.chouf"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.major.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdk.minor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "com.youssef.chouf"

@@ -1,7 +1,8 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.4.21"
-compileSdk = "36"
+compileSdk-major = "37"
+compileSdk-minor = "2"
 minSdk = "26"
 targetSdk = "35"
 
