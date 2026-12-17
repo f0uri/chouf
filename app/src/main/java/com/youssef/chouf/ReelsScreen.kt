@@ -44,6 +44,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,7 +124,18 @@ fun ReelsScreen(seeded: List<String>? = null) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+    val backdrop = rememberLayerBackdrop {
+        drawRect(Color.Black)
+        drawContent()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .statusBarsPadding()
+            .layerBackdrop(backdrop)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -206,7 +219,7 @@ fun ReelsScreen(seeded: List<String>? = null) {
                         Text("جارٍ التحميل", color = Color(0x99FFFFFF), fontSize = 14.sp)
                     }
                 } else {
-                    ReelPage(reel = reel, active = page == pager.currentPage)
+                    ReelPage(reel = reel, active = page == pager.currentPage, backdrop = backdrop)
                 }
             }
         }
@@ -216,7 +229,7 @@ fun ReelsScreen(seeded: List<String>? = null) {
 /** One reel: the player, the tap that pauses it, and a line that says where it is. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun ReelPage(reel: Reels.Reel, active: Boolean) {
+private fun ReelPage(reel: Reels.Reel, active: Boolean, backdrop: com.kyant.backdrop.Backdrop) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var urls by remember(reel.id) { mutableStateOf(reel.addresses()) }
@@ -342,6 +355,7 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
         }
 
         ReelControls(
+            backdrop = backdrop,
             progress = progress,
             position = position,
             duration = duration,
@@ -371,6 +385,7 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
  */
 @Composable
 private fun ReelControls(
+    backdrop: com.kyant.backdrop.Backdrop,
     progress: Float,
     position: Long,
     duration: Long,
@@ -381,11 +396,17 @@ private fun ReelControls(
     onSpeed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val effects = Glass.EffectsEnabled.current
+    val fill = if (effects) Color(0x520B0B0B) else Color(0xF20B0B0B)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xD90B0B0B))
+            .glassSurface(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(24.dp),
+                effects = effects,
+                blurRadius = 18.dp
+            ) { drawRect(fill) }
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         androidx.compose.foundation.Canvas(
