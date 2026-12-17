@@ -149,6 +149,8 @@ private fun HomeScreen(shared: String) {
     var update by remember { mutableStateOf<Update.Info?>(null) }
     var updateState by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(-1) }
+    var ready by remember { mutableStateOf<java.io.File?>(null) }
+    var installNote by remember { mutableStateOf("") }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -272,14 +274,17 @@ private fun HomeScreen(shared: String) {
                 Spacer(Modifier.weight(1f))
                 Text(
                     when {
+                        progress in 0..99 -> "جارٍ التنزيل $progress%"
                         updateState.isNotEmpty() -> updateState
+                        ready != null -> "جاهز"
                         found != null -> "v" + found.version
                         else -> "الإصدار " + BuildConfig.VERSION_NAME
                     },
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (found != null) {
+                if (ready != null) {
+                    val file = ready!!
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
@@ -288,6 +293,23 @@ private fun HomeScreen(shared: String) {
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
+                                installNote = "أندرويد يطلب تأكيد التثبيت."
+                                Update.install(context, file)
+                            }
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text("تثبيت", color = Color.White, fontSize = 15.sp)
+                    }
+                } else if (found != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Tokens.Green)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                enabled = progress !in 0..99
+                            ) {
                                 scope.launch {
                                     progress = 0
                                     updateState = ""
@@ -295,13 +317,17 @@ private fun HomeScreen(shared: String) {
                                         Update.download(context, found.apkUrl) { percent -> progress = percent }
                                     }
                                     progress = -1
-                                    if (file != null) Update.install(context, file) else updateState = "تعذّر التنزيل"
+                                    if (file != null) {
+                                        ready = file
+                                    } else {
+                                        updateState = "تعذّر التنزيل"
+                                    }
                                 }
                             }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            if (progress in 0..99) "$progress%" else "تثبيت",
+                            if (progress in 0..99) "$progress%" else "تنزيل",
                             color = Color.White,
                             fontSize = 15.sp
                         )
@@ -318,6 +344,14 @@ private fun HomeScreen(shared: String) {
                         }
                     }
                 }
+            }
+            if (installNote.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    installNote,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

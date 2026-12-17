@@ -59,8 +59,10 @@ import kotlinx.coroutines.withContext
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun ReelsScreen() {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val queue = remember { ReelQueue(ReelSeeds.bundled) }
+    remember { ReelPool.seed(context); true }
+    val queue = remember { ReelQueue(ReelPool.take(context, 30)) }
     var ids by remember { mutableStateOf(queue.ids()) }
     val loaded = remember { mutableStateMapOf<String, Reels.Reel>() }
     var note by remember { mutableStateOf("") }
@@ -80,14 +82,28 @@ fun ReelsScreen() {
         }
         val mine = window.firstOrNull { it.id == id } ?: window.first()
         loaded[id] = mine
+        ReelPool.markShown(context, id)
+        ReelPool.add(context, window.map { it.id })
         if (queue.append(window.map { it.id }) > 0) ids = queue.ids()
         if (note.isNotEmpty()) note = ""
+    }
+
+    // The archive is asked once, behind the pager, and only when there is little left to play.
+    // It is slow and sometimes offline, so nothing on screen waits for it.
+    LaunchedEffect(Unit) {
+        if (!ReelPool.low(context)) return@LaunchedEffect
+        val harvested = withContext(Dispatchers.IO) { Wayback.harvest() }
+        if (harvested.isNotEmpty()) {
+            ReelPool.add(context, harvested)
+            if (queue.append(ReelPool.take(context, 30)) > 0) ids = queue.ids()
+        }
     }
 
     // The reel on screen, and the one after it, so a swipe does not wait for a request.
     LaunchedEffect(pager.currentPage, ids.size) {
         ids.getOrNull(pager.currentPage)?.let { load(it) }
         if (queue.needsMore(pager.currentPage)) {
+            if (queue.append(ReelPool.take(context, 30)) > 0) ids = queue.ids()
             ids.getOrNull(pager.currentPage + 1)?.let { load(it) }
         }
     }
