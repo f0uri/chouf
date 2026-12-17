@@ -44,6 +44,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,7 +124,18 @@ fun ReelsScreen(seeded: List<String>? = null) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+    val backdrop = rememberLayerBackdrop {
+        drawRect(Color.Black)
+        drawContent()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .statusBarsPadding()
+            .layerBackdrop(backdrop)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -342,6 +355,7 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
         }
 
         ReelControls(
+            backdrop = backdrop,
             progress = progress,
             position = position,
             duration = duration,
@@ -371,6 +385,7 @@ private fun ReelPage(reel: Reels.Reel, active: Boolean) {
  */
 @Composable
 private fun ReelControls(
+    backdrop: com.kyant.backdrop.Backdrop,
     progress: Float,
     position: Long,
     duration: Long,
@@ -384,8 +399,11 @@ private fun ReelControls(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xD90B0B0B))
+            .glassSurface(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(24.dp),
+                blurRadius = 18.dp
+            ) { drawRect(Color(0x520B0B0B)) }
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         androidx.compose.foundation.Canvas(
